@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 import {
 	ListPageObject,
-	ListStrictSelector,
+	ListSelector,
 	PageObject,
 	RootPageObject,
 	RootSelector,
@@ -24,12 +24,16 @@ export class CheckoutPage extends RootPageObject {
 	@SelectorByRole("button", { name: "Apply" })
 	accessor ApplyPromoButton = new ButtonControl();
 
-	@ListStrictSelector("CartItem")
+	@ListSelector("CartItem_")
 	accessor CartItems = new ListPageObject(CartItemControl);
 
 	/** List without custom item type — items are plain PageObject instances */
-	@ListStrictSelector("CartItem")
+	@ListSelector("CartItem_")
 	accessor CartItemsAsPlainList = new ListPageObject();
+
+	/** Raw Playwright locator for all cart rows (no ListPageObject) */
+	@ListSelector("CartItem_")
+	accessor CartItemRows!: Locator;
 
 	async applyPromoCode(code: string) {
 		await this.PromoCode.$.fill(code);
