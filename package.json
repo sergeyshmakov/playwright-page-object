@@ -130,7 +130,7 @@
 		"@commitlint/config-conventional": "^21.0.1",
 		"@modelcontextprotocol/client": "^2.0.0",
 		"@playwright/test": "^1.60.0",
-		"@rolldown/plugin-babel": "^0.2.3",
+		"@rolldown/plugin-babel": "^0.3.2",
 		"@semantic-release/changelog": "^7.0.0",
 		"@semantic-release/git": "^11.0.1",
 		"@types/node": "^22.19.19",
@@ -138,7 +138,7 @@
 		"husky": "^9.1.7",
 		"lint-staged": "^17.6.0",
 		"publint": "^0.3.23",
-		"semantic-release": "^25.0.3",
+		"semantic-release": "^26.0.1",
 		"tsup": "^9.0.0",
 		"typescript": "^5.9.3",
 		"vitest": "^5.0.5"
