@@ -1,4 +1,6 @@
 import type { Diagnostic, Workspace } from "../analysis";
+import { toPosix } from "../analysis/util/paths";
+import type { AnswerOrigin } from "./errors";
 import type { WarningLedger } from "./warnings";
 
 /**
@@ -21,6 +23,16 @@ import type { WarningLedger } from "./warnings";
  */
 export interface ToolSession {
 	warnings?: WarningLedger;
+	/** Which checkout this call is about, as the server settled it. */
+	origin?: AnswerOrigin;
+}
+
+/** The first fields of every `meta`: what the answer describes. */
+export function originOf(
+	workspace: Workspace,
+	session: ToolSession,
+): AnswerOrigin {
+	return session.origin ?? { root: toPosix(workspace.root) };
 }
 
 /**

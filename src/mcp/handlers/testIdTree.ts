@@ -27,6 +27,7 @@ import { type getTestIdTreeInput, treeDepth } from "../schemas";
 import { resolveEntryFile } from "../target";
 import {
 	configFileOf,
+	originOf,
 	type ToolSession,
 	withEnvironmentHint,
 	withoutTreeShapeWarnings,
@@ -115,6 +116,7 @@ export function handleGetTestIdTree(
 		return ok(
 			{ occurrences },
 			{
+				...originOf(workspace, options),
 				attribute: tree.attribute,
 				attributeSource: tree.attributeSource,
 				playwrightConfig: configFileOf(workspace),
@@ -232,6 +234,7 @@ export function handleGetTestIdTree(
 	const warnings = planWarnings(options.warnings, tree.warnings);
 	const blind = blindScan(tree.warnings, roots, gap);
 	const meta: Record<string, unknown> = {
+		...originOf(workspace, options),
 		attribute: tree.attribute,
 		attributeSource: tree.attributeSource,
 		playwrightConfig: configFileOf(workspace),

@@ -8,7 +8,10 @@ import {
 	envelopeValidationErrors,
 	MAX_RESPONSE_BYTES,
 	safeHandler,
+	type TextResult,
+	toToolError,
 } from "./respond";
+import { originFields, resolveRoot } from "./roots";
 import {
 	getPageObjectTreeInput,
 	getTestIdTreeInput,
@@ -16,6 +19,7 @@ import {
 	mapCoverageInput,
 	queryCoverageInput,
 } from "./schemas";
+import type { ToolSession } from "./toolContext";
 import {
 	handleGetPageObjectTree,
 	handleGetTestIdTree,
@@ -120,14 +124,6 @@ function readVersion(): string {
  * first tool call so the stdio handshake stays fast.
  */
 export function createMcpServer(options: McpServerOptions): McpServer {
-	const workspaceOptions = {
-		projectRoot: options.projectRoot,
-		tsconfig: options.tsconfig,
-		playwrightConfig: options.playwrightConfig,
-		include: options.srcDirs,
-		maxFiles: options.maxFiles,
-		attribute: options.attribute,
-	};
 	// One pool per server, like the handle store below: a second server in the
 	// same process analyses its own root and must not be handed a workspace
 	// built for another one.
@@ -136,7 +132,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	// workspace on first use and afterwards returns the cached one (LRU of 2)
 	// only after an mtime revalidation sweep. That sweep is what makes a
 	// long-lived stdio session see edits made since the previous call.
-	const getWorkspace = (): Workspace => workspaces.acquire(workspaceOptions);
+	const workspaceFor = (target: McpServerOptions): Workspace =>
+		workspaces.acquire({
+			projectRoot: target.projectRoot,
+			tsconfig: target.tsconfig,
+			playwrightConfig: target.playwrightConfig,
+			include: target.srcDirs,
+			maxFiles: target.maxFiles,
+			attribute: target.attribute,
+		});
 
 	const server = new McpServer(
 		{ name: "playwright-page-object", version: readVersion() },
@@ -155,6 +159,32 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	// saw the original.
 	const session = { warnings: new WarningLedger() };
 
+	/**
+	 * Runs a handler on the checkout the call is about. Whatever comes back,
+	 * an answer or an error, says which one that was.
+	 */
+	const inCheckout = <Args extends { root?: string; file?: string }>(
+		handler: (
+			workspace: Workspace,
+			args: Args,
+			session: ToolSession,
+		) => TextResult,
+	) =>
+		safeHandler((args: Args) => {
+			const target = resolveRoot(options, args);
+			const origin = originFields(target);
+			try {
+				return handler(workspaceFor(target.options), args, {
+					...session,
+					origin,
+				});
+			} catch (thrown) {
+				const error = toToolError(thrown);
+				error.origin = origin;
+				throw error;
+			}
+		});
+
 	server.registerTool(
 		"list_page_objects",
 		{
@@ -163,7 +193,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			inputSchema: listPageObjectsInput,
 			annotations: READ_ONLY,
 		},
-		safeHandler((args) => handleListPageObjects(getWorkspace(), args, session)),
+		inCheckout(handleListPageObjects),
 	);
 
 	server.registerTool(
@@ -175,9 +205,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleGetPageObjectTree(getWorkspace(), args, session),
-		),
+		inCheckout(handleGetPageObjectTree),
 	);
 
 	server.registerTool(
@@ -188,10 +216,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			inputSchema: getTestIdTreeInput,
 			annotations: READ_ONLY,
 		},
-		safeHandler((args) =>
-			handleGetTestIdTree(getWorkspace(), args, {
+		inCheckout((workspace, args, call) =>
+			handleGetTestIdTree(workspace, args, {
+				...call,
 				assumeForwarded: options.assumeForwarded,
-				warnings: session.warnings,
 			}),
 		),
 	);
@@ -205,11 +233,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleMapCoverage(getWorkspace(), args, {
+		inCheckout((workspace, args, call) =>
+			handleMapCoverage(workspace, args, {
+				...call,
 				assumeForwarded: options.assumeForwarded,
 				handles,
-				warnings: session.warnings,
 			}),
 		),
 	);
@@ -224,7 +252,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			_meta: LARGE_RESULT,
 		},
 		safeHandler((args) =>
-			handleQueryCoverage(getWorkspace(), args, handles, session),
+			handleQueryCoverage(workspaceFor(options), args, handles, session),
 		),
 	);
 

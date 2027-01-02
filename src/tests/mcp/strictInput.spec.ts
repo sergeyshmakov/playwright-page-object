@@ -59,7 +59,7 @@ describe("unknown parameters", () => {
 		expect(message).toContain("`className`");
 		expect(message).toContain("Unknown parameter `colour`.");
 		expect(message).toContain(
-			"This tool takes: class, file, depth, includeMethods, format.",
+			"This tool takes: class, file, depth, includeMethods, format, root.",
 		);
 	});
 

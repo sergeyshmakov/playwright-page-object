@@ -8,7 +8,7 @@ import { toolInput } from "./parameters";
  */
 
 const FORMAT_DEFAULT = "outline";
-const FORMAT_TEXT = `"outline" is an indented text tree, cheap to read. "json" has every field, for a program to parse. "${FORMAT_DEFAULT}" by default.`;
+const FORMAT_TEXT = `"outline" is an indented text tree, "json" has every field for a program to parse. "${FORMAT_DEFAULT}" by default.`;
 
 const MAX_DEPTH = 10;
 
@@ -37,6 +37,13 @@ export function treeDepth(depth: number): number {
 	return Math.max(1, depth);
 }
 
+const rootInput = z
+	.string()
+	.optional()
+	.describe(
+		"Absolute path inside the git worktree to read. Default: that of an absolute file, else the server's.",
+	);
+
 export const listPageObjectsInput = toolInput("list_page_objects", {
 	filter: z
 		.string()
@@ -51,8 +58,9 @@ export const listPageObjectsInput = toolInput("list_page_objects", {
 		.min(0)
 		.default(0)
 		.describe(
-			"Index of the first entry to return, applied after filter. Continue with meta.nextOffset.",
+			"Index of the first entry, after filter. Continue with meta.nextOffset.",
 		),
+	root: rootInput,
 });
 
 export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
@@ -64,7 +72,7 @@ export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 		.string()
 		.optional()
 		.describe(
-			"Path of the file, relative to the project root; an absolute path inside the root works too. Use it with class when the name is ambiguous. Alone it selects the default-exported page object of the file, else the first root one.",
+			"Path relative to the root, or absolute. With class, it settles an ambiguous name. Alone, it selects the default-exported page object of the file, else the first root one.",
 		),
 	depth: depthInput("nested control classes", 3),
 	includeMethods: z.boolean().default(true),
@@ -76,6 +84,7 @@ export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 		.enum(["json", "outline"])
 		.default(FORMAT_DEFAULT)
 		.describe(FORMAT_TEXT),
+	root: rootInput,
 });
 
 export const getTestIdTreeInput = toolInput("get_testid_tree", {
@@ -83,7 +92,7 @@ export const getTestIdTreeInput = toolInput("get_testid_tree", {
 		.string()
 		.optional()
 		.describe(
-			"Component file to root the tree at, relative to the project root; an absolute path inside the root works too. With component, it picks one of several files that declare the name.",
+			"Component file to start the tree at: relative to the root, or absolute. With component, it picks one of several files that declare the name.",
 		),
 	component: z
 		.string()
@@ -116,6 +125,7 @@ export const getTestIdTreeInput = toolInput("get_testid_tree", {
 		.enum(["json", "outline"])
 		.default(FORMAT_DEFAULT)
 		.describe(`${FORMAT_TEXT} A testId lookup always answers in JSON.`),
+	root: rootInput,
 });
 
 /**
@@ -151,7 +161,7 @@ export const mapCoverageInput = toolInput("map_coverage", {
 		.string()
 		.optional()
 		.describe(
-			"Check only this page-object file; the path as list_page_objects reports it.",
+			"Check only this page-object file: relative to the root, or absolute.",
 		),
 	attribute: z.string().optional(),
 	assumeForwarded: z
@@ -170,7 +180,7 @@ export const mapCoverageInput = toolInput("map_coverage", {
 		.boolean()
 		.default(false)
 		.describe(
-			'Also count direct getByTestId, getItemByTestId, filterByItemTestId and filterByHasTestId calls, and exact [<attribute>="id"] selectors inside locator() in page-object classes. Off by default, so an uncovered id is not necessarily untested.',
+			"Also count ids that raw locators select. Off by default, so an uncovered id is not necessarily untested.",
 		),
 	buckets: z
 		.array(z.enum(COVERAGE_BUCKETS))
@@ -197,6 +207,7 @@ export const mapCoverageInput = toolInput("map_coverage", {
 		.describe(
 			"Index of the first entry, applied to every returned list, so meta.nextOffset is an object keyed by list. query_coverage pages a single list.",
 		),
+	root: rootInput,
 });
 
 export const queryCoverageInput = toolInput("query_coverage", {

@@ -78,19 +78,55 @@ afterAll(() => {
 });
 
 /**
- * Runs `body` in a throwaway directory that holds a committed repository at
- * `main/`. Worktrees go next to it or inside it, as the test needs.
+ * A throwaway directory that holds a committed repository at `main/`.
+ * Worktrees go next to it or inside it, as the test needs.
  */
+export interface Fixture {
+	base: string;
+	main: string;
+	dispose: () => void;
+}
+
+export function makeRepository(files: Record<string, string>): Fixture {
+	const base = mkdtempSync(path.join(tmpdir(), "ppo-git-"));
+	const main = path.join(base, "main");
+	cpSync(templateOf(files), main, { recursive: true });
+	return {
+		base,
+		main,
+		dispose: () => rmSync(base, { recursive: true, force: true }),
+	};
+}
+
+/** Runs `body` on a repository of its own, for a test that changes it. */
 export async function withRepository<T>(
 	files: Record<string, string>,
 	body: (base: string, main: string) => Promise<T> | T,
 ): Promise<T> {
-	const base = mkdtempSync(path.join(tmpdir(), "ppo-git-"));
-	const main = path.join(base, "main");
+	const { base, main, dispose } = makeRepository(files);
 	try {
-		cpSync(templateOf(files), main, { recursive: true });
 		return await body(base, main);
 	} finally {
-		rmSync(base, { recursive: true, force: true });
+		dispose();
 	}
+}
+
+export interface WorktreeFixture extends Fixture {
+	/** A worktree on the branch `inner`, inside the main checkout. */
+	inner: string;
+	/** A worktree on the branch `outer`, beside the main checkout. */
+	outer: string;
+}
+
+/**
+ * A repository with two worktrees. Share one between the tests that only read:
+ * every `git worktree add` starts a process.
+ */
+export function makeWorktrees(files: Record<string, string>): WorktreeFixture {
+	const fixture = makeRepository(files);
+	const inner = path.join(fixture.main, ".worktrees", "inner");
+	const outer = path.join(fixture.base, "outer");
+	git(fixture.main, "worktree", "add", "-q", "-b", "inner", inner);
+	git(fixture.main, "worktree", "add", "-q", "-b", "outer", outer);
+	return { ...fixture, inner, outer };
 }

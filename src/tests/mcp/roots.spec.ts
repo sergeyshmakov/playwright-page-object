@@ -1,9 +1,14 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../../mcp/errors";
 import { type RootTarget, resolveRoot } from "../../mcp/roots";
-import { git, real, withRepository } from "./helpers/gitRepo";
+import {
+	makeWorktrees,
+	real,
+	type WorktreeFixture,
+	withRepository,
+} from "./helpers/gitRepo";
 
 const FILES = {
 	"app/src/App.tsx": "export const a = 1;\n",
@@ -14,17 +19,25 @@ const FILES = {
 // Git processes start slowly on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
 
-/** A repository with one worktree inside the main checkout and one beside it. */
-function withWorktrees(
-	body: (at: { main: string; inner: string; outer: string }) => void,
-) {
-	return withRepository(FILES, (base, main) => {
-		const inner = path.join(main, ".worktrees", "inner");
-		const outer = path.join(base, "outer");
-		git(main, "worktree", "add", "-q", "-b", "inner", inner);
-		git(main, "worktree", "add", "-q", "-b", "outer", outer);
-		body({ main, inner, outer });
-	});
+let shared: WorktreeFixture;
+beforeAll(() => {
+	shared = makeWorktrees(FILES);
+}, 60_000);
+afterAll(() => shared.dispose());
+
+/** The shared worktrees, for a test that only reads. */
+async function withWorktrees(body: (at: WorktreeFixture) => void) {
+	body(shared);
+}
+
+/** Worktrees of its own, for a test that deletes files. */
+async function withOwnWorktrees(body: (at: WorktreeFixture) => void) {
+	const own = makeWorktrees(FILES);
+	try {
+		body(own);
+	} finally {
+		own.dispose();
+	}
 }
 
 function refusal(run: () => RootTarget): ToolError {
@@ -112,7 +125,7 @@ describe("resolveRoot", () => {
 	});
 
 	it("accepts a source directory that the other branch lacks, but no missing config", async () => {
-		await withWorktrees(({ main, outer }) => {
+		await withOwnWorktrees(({ main, outer }) => {
 			expect(
 				resolveRoot(
 					{ projectRoot: main, srcDirs: ["app", "not-there"] },
@@ -133,7 +146,7 @@ describe("resolveRoot", () => {
 	});
 
 	it("refuses a checkout without the package of the server", async () => {
-		await withWorktrees(({ main, outer }) => {
+		await withOwnWorktrees(({ main, outer }) => {
 			rmSync(path.join(outer, "app"), { recursive: true });
 			const error = refusal(() =>
 				resolveRoot({ projectRoot: path.join(main, "app") }, { root: outer }),

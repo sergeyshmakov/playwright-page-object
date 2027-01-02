@@ -30,6 +30,7 @@ import type { mapCoverageInput, queryCoverageInput } from "../schemas";
 import { relativizeFile } from "../target";
 import {
 	configFileOf,
+	originOf,
 	type ToolSession,
 	withEnvironmentHint,
 } from "../toolContext";
@@ -229,6 +230,7 @@ export function handleMapCoverage(
 		onDelivered: warnings.delivered,
 		shrinkHint: coverageShrinkHint([...buckets], args.limit, coverageId),
 		buildMeta: (paging) => ({
+			...originOf(workspace, options),
 			attribute: report.attribute,
 			attributeSource,
 			playwrightConfig: configFileOf(workspace),
@@ -313,6 +315,7 @@ export function handleQueryCoverage(
 		onDelivered: warnings.delivered,
 		shrinkHint: `Re-call with a lower \`limit\` (this call used ${args.limit}), then page the rest with \`offset\`. map_coverage with buckets: [] returns the totals alone.`,
 		buildMeta: (paging) => ({
+			...originOf(workspace, session),
 			attribute: report.attribute,
 			attributeSource,
 			playwrightConfig: configFileOf(workspace),

@@ -233,10 +233,11 @@ export function fail(error: ToolError): TextResult {
 	if (error.hint) {
 		body.hint = error.hint;
 	}
+	Object.assign(body, error.origin);
 	return textResult({ ok: false, error: body }, true);
 }
 
-function toToolError(thrown: unknown): ToolError {
+export function toToolError(thrown: unknown): ToolError {
 	if (thrown instanceof ToolError) {
 		return thrown;
 	}

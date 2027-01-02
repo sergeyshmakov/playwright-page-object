@@ -9,7 +9,7 @@ import {
 	type Repository,
 	readRepository,
 } from "./checkouts";
-import { ToolError } from "./errors";
+import { type AnswerOrigin, ToolError } from "./errors";
 import { type McpServerOptions, validateServerOptions } from "./options";
 import { isAbsoluteLike, nativePath } from "./target";
 
@@ -37,6 +37,26 @@ export interface RootTarget {
 	chosen: boolean;
 	/** How many other checkouts the repository has. */
 	others: number;
+}
+
+/** What an answer about this checkout says of itself. */
+export function originFields(target: RootTarget): AnswerOrigin {
+	const { root, branch, chosen, others } = target;
+	const exist =
+		others === 1
+			? "checkout of this repository exists"
+			: "checkouts of this repository exist";
+	return {
+		root,
+		...(branch ? { branch } : {}),
+		// Each time, not once per session: a subagent shares the connection and
+		// has not seen what was said before it started.
+		...(others > 0 && !chosen
+			? {
+					otherCheckouts: `${others} other ${exist}. If you work in one, pass root: an absolute path inside it.`,
+				}
+			: {}),
+	};
 }
 
 /** As an error lists a checkout: what to pass, and how to recognise it. */

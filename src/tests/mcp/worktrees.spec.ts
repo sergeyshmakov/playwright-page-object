@@ -1,0 +1,209 @@
+import path from "node:path";
+import type { Client } from "@modelcontextprotocol/client";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { makeWorktrees, real, type WorktreeFixture } from "./helpers/gitRepo";
+import {
+	callTool,
+	closeAllClients,
+	connect,
+	writeFile,
+} from "./helpers/mcpClient";
+
+/**
+ * One server, several worktrees of its repository. Every branch has the same
+ * files with its own ids in them, so an answer about the wrong one shows.
+ */
+
+const pageObject = (
+	id: string,
+) => `import type { Locator } from "@playwright/test";
+import { RootPageObject, RootSelector, Selector } from "playwright-page-object";
+
+@RootSelector("TeamRoot")
+export class TeamPage extends RootPageObject {
+	@Selector("${id}Button")
+	accessor ${id}!: Locator;
+}
+`;
+const component = (id: string) => `export function Team() {
+	return <main data-testid="TeamRoot"><button data-testid="${id}Button" /></main>;
+}
+`;
+const FILES = {
+	"e2e/TeamPage.ts": pageObject("main"),
+	"src/Team.tsx": component("main"),
+};
+
+// Git processes start slowly on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 });
+
+interface Setup {
+	client: Client;
+	main: string;
+	/** A worktree by its branch: `inner` lies in the main checkout. */
+	trees: Record<"inner" | "outer", string>;
+}
+
+let fixture: WorktreeFixture;
+beforeAll(() => {
+	fixture = makeWorktrees(FILES);
+	for (const branch of ["inner", "outer"] as const) {
+		writeFile(fixture[branch], "e2e/TeamPage.ts", pageObject(branch));
+		writeFile(fixture[branch], "src/Team.tsx", component(branch));
+	}
+}, 60_000);
+afterAll(() => fixture.dispose());
+
+/** A server of its own for each test, over the worktrees they share. */
+async function withWorktrees(body: (setup: Setup) => Promise<void>) {
+	const { main, inner, outer } = fixture;
+	const { client } = await connect(main);
+	await body({ client, main, trees: { inner, outer } });
+}
+
+describe("a server with several worktrees", () => {
+	afterEach(closeAllClients);
+
+	it.each([
+		["get_page_object_tree", { class: "TeamPage" }],
+		["get_testid_tree", { component: "Team" }],
+		["map_coverage", { buckets: ["matched"] }],
+	])("%s reads the checkout that `root` names", async (tool, args) => {
+		await withWorktrees(async ({ client, main, trees }) => {
+			for (const [branch, root] of [["main", main], ...Object.entries(trees)]) {
+				const { isError, envelope } = await callTool(client, tool, {
+					...args,
+					root,
+				});
+				expect(isError, branch).toBe(false);
+				expect(envelope.meta).toMatchObject({ root: real(root), branch });
+				expect(envelope.meta?.otherCheckouts).toBeUndefined();
+				const answer = JSON.stringify(envelope.data);
+				for (const id of ["main", "inner", "outer"]) {
+					expect(answer.includes(`${id}Button`), `${branch}: ${id}`).toBe(
+						id === branch,
+					);
+				}
+			}
+		});
+	});
+
+	it("list_page_objects reads it too, and no files of a worktree inside", async () => {
+		await withWorktrees(async ({ client, main, trees }) => {
+			for (const root of [main, trees.inner, trees.outer]) {
+				const { envelope } = await callTool(client, "list_page_objects", {
+					root,
+				});
+				expect(envelope.meta?.total).toBe(1);
+				expect(envelope.meta?.root).toBe(real(root));
+			}
+		});
+	});
+
+	it("takes the checkout from an absolute file", async () => {
+		await withWorktrees(async ({ client, trees }) => {
+			const object = await callTool(client, "get_page_object_tree", {
+				file: path.join(trees.inner, "e2e", "TeamPage.ts"),
+			});
+			expect(object.envelope.meta?.branch).toBe("inner");
+			expect(String(object.envelope.data)).toContain("innerButton");
+
+			const ui = await callTool(client, "get_testid_tree", {
+				file: path.join(trees.outer, "src", "Team.tsx"),
+			});
+			expect(ui.envelope.meta?.branch).toBe("outer");
+			expect(String(ui.envelope.data)).toContain("outerButton");
+
+			const coverage = await callTool(client, "map_coverage", {
+				file: path.join(trees.outer, "e2e", "TeamPage.ts"),
+				buckets: ["matched"],
+			});
+			expect(JSON.stringify(coverage.envelope.data)).toContain("outerButton");
+		});
+	});
+
+	it("says which checkout it read, and that there are others, when nobody chose", async () => {
+		await withWorktrees(async ({ client, main }) => {
+			// Twice: a subagent on the same connection has not seen the first answer.
+			for (let call = 0; call < 2; call += 1) {
+				const { envelope } = await callTool(client, "get_page_object_tree", {
+					class: "TeamPage",
+				});
+				expect(envelope.meta).toMatchObject({
+					root: real(main),
+					branch: "main",
+				});
+				expect(envelope.meta?.otherCheckouts).toContain("2 other checkouts");
+				expect(envelope.meta?.otherCheckouts).toContain("pass root");
+			}
+		});
+	});
+
+	it("says it in an error as well", async () => {
+		await withWorktrees(async ({ client, trees }) => {
+			const { isError, envelope } = await callTool(
+				client,
+				"get_page_object_tree",
+				{ class: "NoSuchPage", root: trees.outer },
+			);
+			expect(isError).toBe(true);
+			expect(envelope.error).toMatchObject({
+				code: "class_not_found",
+				root: real(trees.outer),
+				branch: "outer",
+			});
+		});
+	});
+
+	it("keeps parallel calls apart, with more checkouts than it holds at once", async () => {
+		await withWorktrees(async ({ client, main, trees }) => {
+			const roots = Object.entries({ main, ...trees });
+			const calls = [...roots, ...roots, ...roots].map(
+				async ([branch, root]) => {
+					const { envelope } = await callTool(client, "get_page_object_tree", {
+						class: "TeamPage",
+						root,
+					});
+					return [branch, String(envelope.data).match(/(\w+)Button/)?.[1]];
+				},
+			);
+			for (const [branch, found] of await Promise.all(calls)) {
+				expect(found).toBe(branch);
+			}
+		});
+	});
+
+	it("sees an edit in the worktree on the next call", async () => {
+		await withWorktrees(async ({ client, trees }) => {
+			const ask = () =>
+				callTool(client, "get_page_object_tree", {
+					class: "TeamPage",
+					root: trees.outer,
+				});
+			await ask();
+			writeFile(trees.outer, "e2e/TeamPage.ts", pageObject("edited"));
+			expect(String((await ask()).envelope.data)).toContain("editedButton");
+			writeFile(trees.outer, "e2e/TeamPage.ts", pageObject("outer"));
+		});
+	});
+
+	it("refuses a foreign directory and lists what it can read", async () => {
+		await withWorktrees(async ({ client, main, trees }) => {
+			const { envelope } = await callTool(client, "list_page_objects", {
+				root: path.dirname(main),
+			});
+			expect(envelope.error?.code).toBe("invalid_input");
+			expect(envelope.error?.candidates).toContain(
+				`${real(trees.outer)} (outer)`,
+			);
+		});
+	});
+});

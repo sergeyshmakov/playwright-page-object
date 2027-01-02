@@ -20,6 +20,7 @@ import { relativizeFile } from "../target";
 import {
 	configFileOf,
 	environmentHint,
+	originOf,
 	type ToolSession,
 	withEnvironmentHint,
 } from "../toolContext";
@@ -66,7 +67,7 @@ export function handleListPageObjects(
 	return ok(
 		shown.map(summaryEntry),
 		{
-			root: index.projectRoot,
+			...originOf(workspace, session),
 			tsconfig: index.tsconfig,
 			tsconfigCandidates: alternatives?.candidates,
 			tsconfigCandidatesTruncated: alternatives?.truncated,
@@ -156,7 +157,7 @@ export function handleGetPageObjectTree(
 		? (api.shown as string[])
 		: undefined;
 	const meta = {
-		root: tree.projectRoot,
+		...originOf(workspace, session),
 		attribute: tree.testIdAttribute,
 		attributeSource: tree.testIdAttributeSource,
 		playwrightConfig: configFileOf(workspace),
