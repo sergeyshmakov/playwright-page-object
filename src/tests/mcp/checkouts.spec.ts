@@ -56,6 +56,17 @@ describe("readRepository", () => {
 		});
 	});
 
+	it("names no branch when git keeps it in another format", async () => {
+		await withRepository(FILES, (_base, main) => {
+			// What `git init --ref-format=reftable` writes, for a git that lacks it.
+			writeFileSync(
+				path.join(main, ".git", "HEAD"),
+				"ref: refs/heads/.invalid\n",
+			);
+			expect(readRepository(main)?.current.branch).toBeNull();
+		});
+	});
+
 	it("leaves out a worktree whose directory is gone", async () => {
 		await withRepository(FILES, (base, main) => {
 			const gone = path.join(base, "gone");

@@ -158,6 +158,11 @@ function branchOf(gitDir: string): string | null {
 		return null;
 	}
 	const ref = /^ref:\s*refs\/heads\/(.+)$/.exec(head)?.[1];
+	// With the reftable format the branch is in a binary file, and this one holds
+	// a placeholder. No name is better than that one.
+	if (ref === ".invalid") {
+		return null;
+	}
 	return ref ?? (/^[0-9a-f]{7,}$/.test(head) ? head.slice(0, 7) : null);
 }
 
