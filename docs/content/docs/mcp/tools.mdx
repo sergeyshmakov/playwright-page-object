@@ -64,7 +64,7 @@ That means `repeat` warnings of this code are still in force and their text has 
 
 | Field | Tools | Meaning |
 | --- | --- | --- |
-| `root` | all | Absolute path of the directory this answer describes. Errors carry it too, next to `code` and `message` |
+| `root` | all | Absolute path of the directory this answer describes. Errors carry it too, next to `code` and `message`, unless the arguments did not fit the schema |
 | `branch` | all | Branch checked out there, or the short commit ID when there is none. Absent outside git |
 | `otherCheckouts` | all | The repository has other checkouts and the call did not choose one. Pass `root` if you work in another |
 | `dependencies` | all | The checkout has no packages installed, so components imported by package name show up as external modules |
