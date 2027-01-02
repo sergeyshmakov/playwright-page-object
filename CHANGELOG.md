@@ -1,3 +1,10 @@
+## [2.2.6](https://github.com/sergeyshmakov/playwright-page-object/compare/v2.2.5...v2.2.6) (2027-01-02)
+
+
+### Bug Fixes
+
+* **mcp:** reject unknown parameters and answer briefly by default ([#146](https://github.com/sergeyshmakov/playwright-page-object/issues/146)) ([aeac408](https://github.com/sergeyshmakov/playwright-page-object/commit/aeac40832747170bf88ba00f9c862b6c0638edb2))
+
 ## [2.2.5](https://github.com/sergeyshmakov/playwright-page-object/compare/v2.2.4...v2.2.5) (2026-10-21)
 
 
