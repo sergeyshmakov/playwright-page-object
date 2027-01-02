@@ -33,14 +33,14 @@ const pageObject = (
 ) => `import type { Locator } from "@playwright/test";
 import { RootPageObject, RootSelector, Selector } from "playwright-page-object";
 
-@RootSelector("TeamRoot")
+@RootSelector("${id}Root")
 export class TeamPage extends RootPageObject {
 	@Selector("${id}Button")
 	accessor ${id}!: Locator;
 }
 `;
 const component = (id: string) => `export function Team() {
-	return <main data-testid="TeamRoot"><button data-testid="${id}Button" /></main>;
+	return <main data-testid="${id}Root"><button data-testid="${id}Button" /></main>;
 }
 `;
 const FILES = {
@@ -104,12 +104,14 @@ describe("a server with several worktrees", () => {
 
 	it("list_page_objects reads it too, and no files of a worktree inside", async () => {
 		await withWorktrees(async ({ client, main, trees }) => {
-			for (const root of [main, trees.inner, trees.outer]) {
+			for (const [branch, root] of Object.entries({ main, ...trees })) {
 				const { envelope } = await callTool(client, "list_page_objects", {
 					root,
 				});
 				expect(envelope.meta?.total).toBe(1);
 				expect(envelope.meta?.root).toBe(real(root));
+				// The list shows the root selector, which differs by branch.
+				expect(JSON.stringify(envelope.data)).toContain(`${branch}Root`);
 			}
 		});
 	});

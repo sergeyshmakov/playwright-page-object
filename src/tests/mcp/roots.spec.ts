@@ -164,15 +164,21 @@ describe("resolveRoot", () => {
 				).options.srcDirs,
 			).toEqual(["app", "not-there"]);
 
-			rmSync(path.join(outer, "app", "tsconfig.json"));
-			const error = refusal(() =>
-				resolveRoot(
-					{ projectRoot: main, tsconfig: "app/tsconfig.json" },
-					{ root: outer },
-				),
-			);
-			expect(error.message).toContain("--tsconfig is not a file");
-			expect(error.message).toContain("(outer)");
+			for (const [flag, file, server] of [
+				["--tsconfig", "app/tsconfig.json", { tsconfig: "app/tsconfig.json" }],
+				[
+					"--playwright-config",
+					"app/playwright.config.ts",
+					{ playwrightConfig: "app/playwright.config.ts" },
+				],
+			] as const) {
+				rmSync(path.join(outer, file));
+				const error = refusal(() =>
+					resolveRoot({ projectRoot: main, ...server }, { root: outer }),
+				);
+				expect(error.message).toContain(`${flag} is not a file`);
+				expect(error.message).toContain("(outer)");
+			}
 		});
 	});
 
