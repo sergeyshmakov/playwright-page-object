@@ -184,6 +184,25 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 		}
 	};
 
+	/**
+	 * The checkout that the arguments name. When they name none that can be read,
+	 * the error says where this server is, which is what the caller has to know
+	 * to correct them.
+	 */
+	const settle = (args: { root?: string; file?: string }): RootTarget => {
+		try {
+			return resolveRoot(options, args);
+		} catch (thrown) {
+			const error = toToolError(thrown);
+			error.origin = originFields({
+				...resolveRoot(options, {}),
+				// The error lists the checkouts itself.
+				chosen: true,
+			});
+			throw error;
+		}
+	};
+
 	/** The handler of a tool whose arguments name the checkout. */
 	const inCheckout = <Args extends { root?: string; file?: string }>(
 		handler: (
@@ -193,7 +212,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 		) => TextResult,
 	) =>
 		safeHandler((args: Args) => {
-			const target = resolveRoot(options, args);
+			const target = settle(args);
 			return at(target, (workspace, call) => {
 				try {
 					return handler(workspace, args, { ...call, target });
@@ -278,9 +297,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 		},
 		safeHandler((args) => {
 			// The id knows its checkout.
-			const target = resolveRoot(options, {
-				root: handles.rootOf(args.coverageId),
-			});
+			const target = settle({ root: handles.rootOf(args.coverageId) });
 			return at(target, (workspace, call) =>
 				handleQueryCoverage(workspace, args, handles, call),
 			);

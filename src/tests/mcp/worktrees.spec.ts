@@ -303,6 +303,11 @@ describe("a server with several worktrees", () => {
 			expect(envelope.error?.candidates).toContain(
 				`${real(trees.outer)} (outer)`,
 			);
+			// Where the server is, so that the caller can tell what went wrong.
+			expect(envelope.error).toMatchObject({
+				root: real(main),
+				branch: "main",
+			});
 		});
 	});
 });
