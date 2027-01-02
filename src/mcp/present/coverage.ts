@@ -76,15 +76,20 @@ export function defaultBucketsHint(
 ): string {
 	const other = scoped ? "matched" : "deadSelectors";
 	const byHandle = coverageId
-		? `query_coverage {"coverageId":"${coverageId}","bucket":"${other}"}, or with `
+		? `query_coverage {"coverageId":"${coverageId}","bucket":"${other}"}, or `
 		: "";
+	// A new call carries nothing over from this one. Without the scope it would
+	// answer about the whole project.
+	const again = scoped
+		? `map_coverage with the same class or file and buckets:["${other}"]`
+		: `map_coverage with buckets:["${other}"]`;
 	const returned = scoped
 		? "Of the lists, only deadSelectors was returned"
 		: "Only the totals were returned";
 	const projectWide = scoped
-		? " uncoveredTestIds is project-wide whatever the scope, so here it is mostly ids that other page objects cover."
+		? " uncoveredTestIds is project-wide whatever the scope, so here it is mostly ids that other page objects cover; includeUnused: true adds it."
 		: "";
-	return `${returned}; summary counts all of them. Ask for another one with ${byHandle}buckets:["${other}"].${projectWide}`;
+	return `${returned}; summary counts all of them. Ask for another one with ${byHandle}${again}.${projectWide}`;
 }
 
 /** One list this call means to return: its page, and the size it was cut from. */

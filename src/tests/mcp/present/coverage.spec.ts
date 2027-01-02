@@ -5,6 +5,7 @@ import {
 	type CoveragePaging,
 	coverageResult,
 	coverageShrinkHint,
+	defaultBucketsHint,
 	degradeHint,
 	pagingHint,
 	selectedBuckets,
@@ -247,6 +248,28 @@ describe("what to advise when even summary and scope overflow", () => {
 			"fewer `buckets`",
 		);
 		expect(coverageShrinkHint(["matched"], 50)).toContain("`buckets: []`");
+	});
+});
+
+describe("defaultBucketsHint", () => {
+	it("keeps the scope when it suggests another call", () => {
+		// The handle carries the scope; a new map_coverage call does not, and
+		// without class or file it would answer about the whole project.
+		const hint = defaultBucketsHint(true, "cov_abc");
+		expect(hint).toContain('"coverageId":"cov_abc"');
+		expect(hint).toContain("the same class or file");
+	});
+
+	it("says how to get the project-wide list it left out", () => {
+		expect(defaultBucketsHint(true, "cov_abc")).toContain(
+			"includeUnused: true",
+		);
+	});
+
+	it("does not speak of a scope the call did not have", () => {
+		const hint = defaultBucketsHint(false, "cov_abc");
+		expect(hint).not.toContain("class or file");
+		expect(hint).toContain("deadSelectors");
 	});
 });
 
