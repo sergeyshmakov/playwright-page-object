@@ -1,8 +1,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { below, checkoutOf, readRepository, under } from "../../mcp/checkouts";
-import { git, real, withRepository } from "./helpers/gitRepo";
+import {
+	below,
+	checkoutOf,
+	parseGitConfig,
+	readRepository,
+	under,
+} from "../../mcp/checkouts";
+import { git, gitOutput, real, withRepository } from "./helpers/gitRepo";
 
 const FILES = { "app/src/App.tsx": "export const a = 1;\n" };
 
@@ -136,6 +142,46 @@ describe("readRepository", () => {
 
 	it("is null where git knows nothing", () => {
 		expect(readRepository(path.parse(process.cwd()).root)).toBeNull();
+	});
+});
+
+describe("parseGitConfig", () => {
+	/** Git is the authority, so each case is read by both. */
+	it("reads values the way git does", async () => {
+		const cases: Array<[key: string, text: string]> = [
+			["core.worktree", "[core]\n\tworktree = ../../../vendor\n"],
+			["core.worktree", "[core]\n\tworktree = a b  # a comment\n"],
+			["core.worktree", '[core]\nworktree = "C:\\\\a b\\\\c" ; a comment\n'],
+			["core.worktree", '[core]\nworktree = " a;b#c "d  \n'],
+			["core.worktree", '[core]\nworktree = a\\"b\\tc\n'],
+			["core.worktree", "[core]\nworktree = one\\\ntwo\n"],
+			["core.worktree", "[core]\nworktree = first\nworktree = second\n"],
+			["core.worktree", '[core]\nworktree = a\n[core "x"]\nworktree = b\n'],
+			["core.worktree", "[CORE] WorkTree = inline\n"],
+			["core.worktree", "[core]\n; worktree = no\nworktree=yes\r\n"],
+		];
+		await withRepository(FILES, (base) => {
+			cases.forEach(([key, text], index) => {
+				const file = path.join(base, `case${index}`);
+				writeFileSync(file, text);
+				const answer = gitOutput(
+					base,
+					"config",
+					"--file",
+					file,
+					"--null",
+					"--get",
+					key,
+				);
+				expect(`${parseGitConfig(text).get(key)}\0`, text).toBe(answer);
+			});
+		});
+	});
+
+	it("takes a key without a value for true", () => {
+		for (const text of ["[core]\n\tbare\n", "[core] bare # yes\n"]) {
+			expect(parseGitConfig(text).get("core.bare"), text).toBe("true");
+		}
 	});
 });
 

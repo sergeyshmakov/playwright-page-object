@@ -161,35 +161,85 @@ function branchOf(gitDir: string): string | null {
 	return ref ?? (/^[0-9a-f]{7,}$/.test(head) ? head.slice(0, 7) : null);
 }
 
+const ESCAPES: Record<string, string> = { n: "\n", t: "\t", b: "\b" };
+
 /**
- * Reads single values of a repository's own configuration, by git's rules: a
- * later line wins, and with `extensions.worktreeConfig` the main checkout has a
- * second file, which wins over the first. Only plain sections are read; the
- * keys wanted here are never written in a `[section "name"]`.
+ * The value behind a key: quotes group, a backslash escapes, and `#` or `;`
+ * outside quotes starts a comment. Spaces at the ends count only in quotes.
  */
-function readConfig(
-	commonDir: string,
-): (section: string, key: string) => string | undefined {
-	const values = new Map<string, string>();
-	const read = (name: string): void => {
-		let section = "";
-		for (const line of (readTrimmed(path.join(commonDir, name)) ?? "").split(
-			/\r?\n/,
-		)) {
-			const header = /^\s*\[(.+?)\]/.exec(line)?.[1];
-			const pair = /^\s*([A-Za-z][\w-]*)\s*=\s*"?(.*?)"?\s*$/.exec(line);
-			if (header !== undefined) {
-				section = header.toLowerCase();
-			} else if (pair) {
-				values.set(`${section}.${pair[1].toLowerCase()}`, pair[2]);
-			}
+function configValue(written: string): string {
+	let value = "";
+	// Length of `value` up to the last character that has to stay.
+	let kept = 0;
+	let quoted = false;
+	for (let index = 0; index < written.length; index += 1) {
+		let character = written[index];
+		if (character === '"') {
+			quoted = !quoted;
+			kept = value.length;
+			continue;
 		}
-	};
-	read("config");
-	if (values.get("extensions.worktreeconfig")?.toLowerCase() === "true") {
-		read("config.worktree");
+		if (!quoted && (character === "#" || character === ";")) {
+			break;
+		}
+		const escaped = character === "\\" && index + 1 < written.length;
+		if (escaped) {
+			index += 1;
+			character = ESCAPES[written[index]] ?? written[index];
+		}
+		value += character;
+		if (quoted || escaped || !/\s/.test(character)) {
+			kept = value.length;
+		}
 	}
-	return (section, key) => values.get(`${section}.${key}`);
+	return value.slice(0, kept);
+}
+
+/**
+ * The values of a git configuration file by `section.key`, in lower case, by
+ * git's rules. A later line wins, and a key without a value means `true`.
+ * Sections with a name, as in `[remote "origin"]`, keep it, so they never
+ * answer for the plain section.
+ */
+export function parseGitConfig(text: string): Map<string, string> {
+	const values = new Map<string, string>();
+	let section = "";
+	// A backslash at the end of a line joins the next one to it.
+	for (const line of text.replace(/\\\r?\n/g, "").split(/\r?\n/)) {
+		const header = /^\s*\[([^\]]*)\]/.exec(line);
+		if (header) {
+			section = header[1].trim().toLowerCase();
+		}
+		const rest = header ? line.slice(header[0].length) : line;
+		const pair = /^\s*([A-Za-z][\w-]*)\s*(?:=\s*(.*))?$/.exec(
+			rest.replace(/^(\s*[A-Za-z][\w-]*)\s*[#;].*$/, "$1"),
+		);
+		if (pair) {
+			values.set(
+				`${section}.${pair[1].toLowerCase()}`,
+				pair[2] === undefined ? "true" : configValue(pair[2]),
+			);
+		}
+	}
+	return values;
+}
+
+function isOn(value: string | undefined): boolean {
+	return /^(true|yes|on|1)$/i.test(value ?? "");
+}
+
+/**
+ * Reads single values of a repository's own configuration. With
+ * `extensions.worktreeConfig` the main checkout has a second file, which wins
+ * over the first.
+ */
+function readConfig(commonDir: string): Map<string, string> {
+	const read = (name: string) =>
+		parseGitConfig(readTrimmed(path.join(commonDir, name)) ?? "");
+	const shared = read("config");
+	return isOn(shared.get("extensions.worktreeconfig"))
+		? new Map([...shared, ...read("config.worktree")])
+		: shared;
 }
 
 /**
@@ -205,10 +255,10 @@ function mainCheckout(
 	current: GitLocation,
 ): Checkout | null {
 	const config = readConfig(commonDir);
-	if (config("core", "bare")?.toLowerCase() === "true") {
+	if (isOn(config.get("core.bare"))) {
 		return null;
 	}
-	const written = config("core", "worktree");
+	const written = config.get("core.worktree");
 	const top = written
 		? path.resolve(commonDir, written)
 		: current.gitDir === commonDir

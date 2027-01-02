@@ -21,7 +21,8 @@ function cleanEnv(): NodeJS.ProcessEnv {
 	);
 }
 
-export function git(cwd: string, ...args: string[]): string {
+/** Runs git and returns its output as it is. */
+export function gitOutput(cwd: string, ...args: string[]): string {
 	return execFileSync(
 		"git",
 		[
@@ -38,7 +39,12 @@ export function git(cwd: string, ...args: string[]): string {
 			...args,
 		],
 		{ cwd, env: cleanEnv(), encoding: "utf8", stdio: "pipe" },
-	).trim();
+	);
+}
+
+/** Runs git and returns its output without the spaces around it. */
+export function git(cwd: string, ...args: string[]): string {
+	return gitOutput(cwd, ...args).trim();
 }
 
 /** As the code under test spells a path: real, posix. */
