@@ -54,10 +54,25 @@ function exists(filePath: string): boolean {
  * compare equal: a link, a short Windows name, a small drive letter.
  */
 export function canonical(input: string): string {
-	try {
-		return toPosix(fs.realpathSync.native(input));
-	} catch {
-		return toPosix(path.resolve(input));
+	// What does not exist has no real spelling, but the directory it would lie in
+	// has one. So the nearest existing ancestor is resolved and the rest put back.
+	let existing = path.resolve(input);
+	const missing: string[] = [];
+	for (;;) {
+		try {
+			const real = toPosix(fs.realpathSync.native(existing));
+			return [
+				missing.length > 0 ? real.replace(/\/+$/, "") : real,
+				...missing,
+			].join("/");
+		} catch {
+			const parent = path.dirname(existing);
+			if (parent === existing) {
+				return toPosix(path.resolve(input));
+			}
+			missing.unshift(path.basename(existing));
+			existing = parent;
+		}
 	}
 }
 
@@ -225,17 +240,7 @@ export function checkoutOf(
 	checkouts: readonly Checkout[],
 	target: string,
 ): Checkout | undefined {
-	// The path may name a file that does not exist, so its nearest existing
-	// directory is made canonical and the rest is put back.
-	let existing = path.resolve(target);
-	const missing: string[] = [];
-	while (!exists(existing) && path.dirname(existing) !== existing) {
-		missing.unshift(path.basename(existing));
-		existing = path.dirname(existing);
-	}
-	const wanted = [canonical(existing).replace(/\/+$/, ""), ...missing].join(
-		"/",
-	);
+	const wanted = canonical(target);
 	return checkouts
 		.filter((checkout) => contains(checkout.root, wanted))
 		.sort((a, b) => b.root.length - a.root.length)[0];

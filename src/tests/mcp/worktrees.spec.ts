@@ -1,3 +1,4 @@
+import { symlinkSync } from "node:fs";
 import path from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import {
@@ -276,6 +277,20 @@ describe("a server with several worktrees", () => {
 
 			writeFile(trees.inner, "node_modules/.package-lock.json", "{}");
 			expect(await noteOf(trees.inner)).toBeUndefined();
+		});
+	});
+
+	it("reads a path through a link, and a missing file there is missing", async () => {
+		await withWorktrees(async ({ client, main }) => {
+			const link = path.join(fixture.base, "main-link");
+			symlinkSync(main, link, "junction");
+			const ask = (file: string) =>
+				callTool(client, "get_page_object_tree", {
+					file: path.join(link, file),
+				});
+			expect((await ask("e2e/TeamPage.ts")).isError).toBe(false);
+			const missing = await ask("e2e/Missing.ts");
+			expect(missing.envelope.error?.code).toBe("file_not_found");
 		});
 	});
 
