@@ -104,6 +104,24 @@ describe("readRepository", () => {
 		});
 	});
 
+	it("finds the submodule itself from one of its worktrees", async () => {
+		await withRepository(FILES, (base, main) => {
+			const host = path.join(base, "host");
+			mkdirSync(host);
+			git(host, "init", "-q");
+			git(host, "submodule", "--quiet", "add", main, "vendor");
+			const vendor = path.join(host, "vendor");
+			const tree = path.join(base, "vendor-tree");
+			git(vendor, "worktree", "add", "-q", "-b", "tree", tree);
+			const roots = (from: string) =>
+				readRepository(from)
+					?.checkouts.map((checkout) => checkout.root)
+					.sort();
+			expect(roots(tree)).toEqual([real(vendor), real(tree)].sort());
+			expect(roots(vendor)).toEqual(roots(tree));
+		});
+	});
+
 	it("is null where git knows nothing", () => {
 		expect(readRepository(path.parse(process.cwd()).root)).toBeNull();
 	});

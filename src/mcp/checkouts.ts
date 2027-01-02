@@ -122,24 +122,35 @@ function branchOf(gitDir: string): string | null {
 }
 
 /**
- * The checkout that has the shared directory as its own `.git`, if there is one.
- * A bare repository has worktrees and no such checkout.
+ * The checkout that the shared directory belongs to, if there is one. A bare
+ * repository has worktrees and no such checkout.
+ *
+ * Three places can say where it is. A submodule keeps the shared directory
+ * inside its parent repository and writes the way back into `core.worktree`.
+ * Otherwise it is the `.git` of the checkout, or the one the search came from.
  */
 function mainCheckout(
 	commonDir: string,
 	current: GitLocation,
 ): Checkout | null {
-	const top =
-		current.gitDir === commonDir
+	// With `extensions.worktreeConfig`, git moves the key to the second file.
+	const config = ["config", "config.worktree"]
+		.map((name) => readTrimmed(path.join(commonDir, name)) ?? "")
+		.join("\n");
+	if (/^\s*bare\s*=\s*true\s*$/im.test(config)) {
+		return null;
+	}
+	const written = /^\s*worktree\s*=\s*"?(.+?)"?\s*$/im.exec(config)?.[1];
+	const top = written
+		? path.resolve(commonDir, written)
+		: current.gitDir === commonDir
 			? current.top
 			: path.basename(commonDir) === ".git"
 				? path.dirname(commonDir)
 				: null;
-	const config = readTrimmed(path.join(commonDir, "config")) ?? "";
-	if (top === null || /^\s*bare\s*=\s*true\s*$/im.test(config)) {
-		return null;
-	}
-	return { root: canonical(top), branch: branchOf(commonDir) };
+	return top === null || !exists(top)
+		? null
+		: { root: canonical(top), branch: branchOf(commonDir) };
 }
 
 function linkedCheckouts(commonDir: string): Checkout[] {
