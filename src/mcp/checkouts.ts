@@ -83,6 +83,21 @@ export function contains(outer: string, inner: string): boolean {
 	return candidate === base || candidate.startsWith(`${base}/`);
 }
 
+/**
+ * What is left of `inner` below `outer`: "" for the same directory, otherwise
+ * a path that starts with a slash. Both canonical. The top of a drive ends with
+ * the separator and no other directory does, so cutting by length alone loses
+ * the slash there.
+ */
+export function below(outer: string, inner: string): string {
+	return inner.replace(/\/+$/, "").slice(outer.replace(/\/+$/, "").length);
+}
+
+/** Puts the result of {@link below} under another directory. */
+export function under(directory: string, rest: string): string {
+	return rest === "" ? directory : `${directory.replace(/\/+$/, "")}${rest}`;
+}
+
 /** Reads what `.git` in `top` points at, or `null` when it is not a checkout. */
 function locationAt(top: string): GitLocation | null {
 	const dotGit = path.join(top, ".git");

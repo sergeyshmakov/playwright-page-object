@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { foldPath, toPosix } from "../analysis/util/paths";
 import {
+	below,
 	type Checkout,
 	canonical,
 	checkoutOf,
@@ -9,6 +10,7 @@ import {
 	type Repository,
 	readRepository,
 	repositoryTop,
+	under,
 } from "./checkouts";
 import { type AnswerOrigin, ToolError } from "./errors";
 import { type McpServerOptions, validateServerOptions } from "./options";
@@ -156,7 +158,7 @@ function moved(value: string, moves: readonly Move[]): string {
 	const body = toPosix(negated ? value.slice(1) : value).replace(/\/+$/, "");
 	const move = moves.find(([from]) => contains(from, body));
 	return move
-		? `${negated ? "!" : ""}${move[1]}${body.slice(move[0].length)}`
+		? `${negated ? "!" : ""}${under(move[1], below(move[0], body))}`
 		: value;
 }
 
@@ -169,8 +171,8 @@ function optionsFor(
 	const ownRoot = canonical(server.projectRoot);
 	// Where in the repository this server looks: "" for its top, or the package
 	// that --project-root names.
-	const offset = ownRoot.slice(own.root.length);
-	const projectRoot = `${target.root}${offset}`;
+	const offset = below(own.root, ownRoot);
+	const projectRoot = under(target.root, offset);
 	if (!isDirectory(projectRoot)) {
 		throw new ToolError(
 			"invalid_input",
@@ -252,7 +254,7 @@ export function resolveRoot(
 	}
 	const target = named ?? ofFile ?? repository?.current;
 	const own = repository?.current;
-	const offset = own ? canonical(ownRoot).slice(own.root.length) : "";
+	const offset = own ? below(own.root, canonical(ownRoot)) : "";
 	return {
 		options:
 			own && target && target.root !== own.root
@@ -260,7 +262,7 @@ export function resolveRoot(
 				: server,
 		root:
 			own && target && target.root !== own.root
-				? `${target.root}${offset}`
+				? under(target.root, offset)
 				: toPosix(ownRoot),
 		branch: target?.branch ?? null,
 		chosen: args.root !== undefined || ofFile !== undefined,
@@ -286,7 +288,7 @@ export function foundElsewhere(
 		return undefined;
 	}
 	const places = target.others.filter((checkout) =>
-		fs.existsSync(path.join(`${checkout.root}${target.offset}`, file)),
+		fs.existsSync(path.join(under(checkout.root, target.offset), file)),
 	);
 	if (places.length === 0) {
 		return undefined;

@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { checkoutOf, readRepository } from "../../mcp/checkouts";
+import { below, checkoutOf, readRepository, under } from "../../mcp/checkouts";
 import { git, real, withRepository } from "./helpers/gitRepo";
 
 const FILES = { "app/src/App.tsx": "export const a = 1;\n" };
@@ -136,6 +136,24 @@ describe("readRepository", () => {
 
 	it("is null where git knows nothing", () => {
 		expect(readRepository(path.parse(process.cwd()).root)).toBeNull();
+	});
+});
+
+describe("below and under", () => {
+	it.each([
+		["/repo", "/repo/app/src", "/app/src"],
+		["/repo", "/repo", ""],
+		["/", "/app", "/app"],
+		["/", "/", ""],
+		["C:/", "C:/app", "/app"],
+	])("below %s, %s leaves %s", (outer, inner, rest) => {
+		expect(below(outer, inner)).toBe(rest);
+		expect(under(outer, rest)).toBe(inner);
+	});
+
+	it("moves between a repository at the top of a drive and one below it", () => {
+		expect(under("/work/tree", below("/", "/src"))).toBe("/work/tree/src");
+		expect(under("/", below("/work/tree", "/work/tree/src"))).toBe("/src");
 	});
 });
 

@@ -6,7 +6,7 @@ import {
 	normalizeRelPath,
 	type Workspace,
 } from "../analysis";
-import { canonical, contains } from "./checkouts";
+import { below, canonical, contains } from "./checkouts";
 import { hintForSuggestions, ToolError } from "./errors";
 import { foldFile } from "./present/paths";
 
@@ -69,7 +69,7 @@ export function relativizeFile(
 	// The same file by another name: through a link, or by a short Windows path.
 	const [realRoot, realFile] = [canonical(workspace.root), canonical(file)];
 	if (realRoot !== realFile && contains(realRoot, realFile)) {
-		return { file: realFile.slice(realRoot.length + 1) };
+		return { file: below(realRoot, realFile).slice(1) };
 	}
 	throw new ToolError(
 		"invalid_input",
