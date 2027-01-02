@@ -163,7 +163,7 @@ To settle one specific ID in the scanned source regardless of the tree, use the 
 
 Outline is already the default, so a `too_large` on a tree means you asked for `format: "json"` — dropping that argument is usually enough on its own. The outline omits visibility, JSDoc, column numbers and some structured fields, so keep JSON when another program will parse the response. `meta` is unchanged by the format, so nothing diagnostic is lost.
 
-The `hint` on a `too_large` error names only knobs that call actually has. If you already narrowed to one `bucket`, it will not tell you to pass `includeUnused: false`, which `buckets` ignores.
+The `hint` on a `too_large` error names only knobs that call actually has.
 
 ### Why don't the coverage tools raise it?
 

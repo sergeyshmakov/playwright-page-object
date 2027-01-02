@@ -91,7 +91,7 @@ That ordering comes from a measurement on a real suite: six of eight selectors t
 
 Summary first, then one list at a time:
 
-1. **`map_coverage {"buckets": []}`** — totals and scope only, a small fraction of the full report (1.4 KB against 15 KB on the example app; 5 KB against 146 KB on a 4,924-file one). Read `summary` and `scope` before asking for anything.
+1. **`map_coverage {}`** — totals and scope only, a small fraction of the full report (under 2 KB against about 12 KB on the example app; 5 KB against 146 KB on a 4,924-file one). Read `summary` and `scope` before asking for anything.
 2. **`query_coverage {"coverageId": "…", "bucket": "deadSelectors"}`** — the handle came back in `meta.coverageId`. One bucket at a time is what makes `offset` mean one thing.
 3. Copy `meta.nextOffset` into the next call's `offset`. Stop when that key stops coming back.
 
@@ -125,7 +125,7 @@ The server is stateful in ways worth exploiting. These figures come from an appl
 | --- | --- |
 | First call of a session | ~2.3 s, ~600 MB — it builds the workspace |
 | Every call after | 65–350 ms |
-| First `map_coverage {"buckets": []}` | ~5 KB |
+| First `map_coverage {}` | ~5 KB |
 | The same call again | ~1.8 KB — warnings sent in full once collapse to `{code, severity, repeat}` |
 | Second `get_page_object_tree` | Smaller again — `apiHints` collapses to base names |
 
@@ -157,7 +157,7 @@ The server's own descriptions cover most of this, but a rule block in `CLAUDE.md
   props or out-of-scope sources contain no matching test ID.
 - Use `get_testid_tree {"testId": "…"}` for a scan-wide lookup, then check
   unresolved-value and environment warnings before treating an empty result as proof.
-- Read coverage summary-first: `map_coverage {"buckets": []}`, then page one
+- Read coverage summary-first: `map_coverage {}`, then page one
   bucket with `query_coverage`.
 - Act on `meta.hint` before acting on any number in the same response.
 ```
