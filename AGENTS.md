@@ -30,32 +30,36 @@ This has been caught in review; do not reintroduce it.
 
 The same rule covers `example/` and any other directory outside `dist`.
 
-### Dependabot follows the same rule
+### Dependency bumps follow the same rule
 
-`.github/dependabot.yml` pins the prefix per ecosystem, deliberately:
+Dependencies are updated by hand; no bot opens or merges these PRs.
 
-- root `npm` → `fix(deps)` / `chore(deps-dev)`, so runtime-dependency and
-  security bumps do reach npm — **when they change `package.json`**. A
-  `fix(deps)` PR that touches only `package-lock.json` ships nothing a consumer
-  installs: the lockfile is not published, and consumers resolve our ranges
-  themselves. The auto-merge job merges those as `chore(deps)`. Releases
-  2.2.1–2.2.4 were cut by nothing but such PRs. Dependabot also uses the
-  production prefix for *indirect* dependencies, dev-only ones included (vite in
-  #114, source-map-js in #106), so the title alone does not tell you.
-- `/docs` and `/example` → `chore(deps)` / `chore(deps-dev)`, because neither
-  ships. Dependabot's own default would pick `fix(deps)` for any
-  *production-type* dependency — react and react-dom are production deps of the
-  example app — and cut an empty patch release for a change present in nothing.
+- Root `package.json`: `fix(deps):` when the range of a runtime dependency
+  changes, because consumers install it; `chore(deps-dev):` for a dev
+  dependency.
+- `package-lock.json` alone: `chore(deps):`. The lockfile is not published and
+  consumers resolve our ranges themselves, so a release would change nothing for
+  them. Releases 2.2.1–2.2.4 were cut by nothing but such bumps.
+- `/docs` and `/example`: `chore(deps):` / `chore(deps-dev):`, because neither
+  ships. That holds for production dependencies too: react and react-dom belong
+  to the example app, not to the package.
 
-If you merge such a PR by hand, check the subject before squashing and rewrite it
-if the prefix would release. Apply the same test: `fix(deps)` only when the
-root `package.json` changes.
+Some versions are held back on purpose. Check this list before a bump:
 
-Merging anything to `main` with a user token also releases every `fix:` that
-GITHUB_TOKEN merges left unreleased, because those pushes start no workflow
-(the daily publish cron sweeps them). Before a merge, list what is already
-waiting to release. Read whole messages, not subjects: a `BREAKING CHANGE:`
-footer in a body cuts a major.
+| Package | Where | Stay below | Why |
+| --- | --- | --- | --- |
+| `@types/node` | root | 24 | the package supports Node 20 and later |
+| `@types/node` | `/docs` | 25 | the site builds on Node 24; newer types declare APIs it does not have |
+| `typescript` | everywhere | 6 | the library supports TypeScript 5 and later |
+| `@babel/plugin-proposal-decorators` | root | 8 | 8 drops the `2023-05` decorators that match TypeScript's semantics |
+| `ts-morph` | root | 29 | a major bumps the bundled compiler and can shift the analysis; review by hand |
+| `commander` | root | 15 | 15 requires Node 22.12 |
+
+### Before merging to `main`
+
+A push to `main` releases every `fix:`, `feat:` and `perf:` that is not released
+yet, not only what the PR brings. List what is already waiting. Read whole
+messages, not subjects: a `BREAKING CHANGE:` footer in a body cuts a major.
 
 ```bash
 git log "$(git describe --tags --abbrev=0 origin/main)"..origin/main --format=%B \

@@ -5,11 +5,6 @@ on:
       - main
   # Manual kick, and what the stale-checkout self-heal below re-fires.
   workflow_dispatch:
-  # Backstop. Dependabot PRs are auto-merged with GITHUB_TOKEN, and GitHub does
-  # not start workflows from GITHUB_TOKEN-generated pushes, so those commits
-  # never reach the push trigger. This sweeps up anything they left unreleased.
-  schedule:
-    - cron: '0 6 * * *'
 
 # One release at a time; never cancel a run that may be mid-publish.
 concurrency:
@@ -19,8 +14,6 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Only this repo publishes; forks would just fail the cron on OIDC.
-    if: github.event_name != 'schedule' || github.repository == 'sergeyshmakov/playwright-page-object'
     permissions:
       contents: write
       issues: write
