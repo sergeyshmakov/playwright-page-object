@@ -58,7 +58,7 @@ Each distinct warning is sent in full once per session. After that the same warn
 
 That means `repeat` warnings of this code are still in force and their text has not changed since it was sent in full. A warning with changed details, such as a different candidate attribute or moved line, counts as new and is sent in full again. An abbreviated entry therefore never hides a changed verdict.
 
-`meta.hint` is never abbreviated. It is rebuilt from the full warnings on every call, so the sentence naming the flag that fixes your environment ships whole every time. Act on the hint; treat a bare code as a reminder. In one internal-repository measurement, this cut the warning block of a repeat call by 87%; the saving depends on the warnings in your project.
+`meta.hint` is never abbreviated. It is rebuilt from the full warnings on every call, so the sentence naming the flag that fixes your environment ships whole every time. Act on the hint; treat a bare code as a reminder. On one large application, this cut the warning block of a repeat call by 87%; the saving depends on the warnings in your project.
 
 ### Common meta fields
 
@@ -310,7 +310,7 @@ A traversal gap is a successful response, not an error: the tool returns the par
 
 The flat inventory is independent of the component walk in all three states. A `testId` lookup is authoritative for explicit static or pattern declarations found in the scanned JSX/TSX. An empty lookup does not rule out unresolved spread props, the wrong attribute, unsupported file types, or sources outside the scan.
 
-Two things the walk resolves are easy to miss. A same-file function returning JSX, such as `{getCheckinIcon()}`, is inlined at its call site, so the IDs inside it appear in the tree at their real lines. The walk does **not** bind the call's arguments: a helper's parameters shadow the caller's values, so an ID built from one resolves to unknown rather than to a guess. A component rendered through a call the walk cannot inline is marked `local-render-function` with the call in `raw`, so a hole is always named rather than silently dropped.
+Two things the walk resolves are easy to miss. A same-file function returning JSX, such as `{getStatusIcon()}`, is inlined at its call site, so the IDs inside it appear in the tree at their real lines. The walk does **not** bind the call's arguments: a helper's parameters shadow the caller's values, so an ID built from one resolves to unknown rather than to a guess. A component rendered through a call the walk cannot inline is marked `local-render-function` with the call in `raw`, so a hole is always named rather than silently dropped.
 
 ### Node flags
 
@@ -332,12 +332,12 @@ The outline also summarizes where repeating itself would cost more than it says.
 
 | You see | It means |
 | --- | --- |
-| `:106` with no path | The file is the nearest one named above it. Paths are printed only where they change; in one internal page measurement, paths accounted for 40% of the outline |
+| `:106` with no path | The file is the nearest one named above it. Paths are printed only where they change; on one large page, paths accounted for 40% of the outline |
 | `(contents as at src/Modal.tsx:10)` | This node's children are the ones already printed at that location. The call site and its own ID are still shown |
 | `... 12 boundaries not expanded (external module: Modal, Button, +3 more)` | Twelve sibling holes with the same reason, as one line. `meta.fidelityReason` still counts them exactly |
 | A provider or layout wrapper is missing | A node with no ID, no hole and no flags is spliced out and its children move up. Nesting in an outline means "renders inside", not "is a direct DOM child" |
 
-None of this applies to `format: "json"`, which stays complete: every node, every `loc`, every field. In one internal page-component measurement, the four rules together reduced the response from 74,763 to 43,388 bytes. Other component trees will differ.
+None of this applies to `format: "json"`, which stays complete: every node, every `loc`, every field. On one large page component, the four rules together reduced the response from 74,763 to 43,388 bytes. Other component trees will differ.
 
 A `testId` lookup returns `{ occurrences }`, each with the source location, the enclosing component, and `reach`:
 
@@ -406,7 +406,7 @@ The same call with `followComponents: false` from the app entry shows the other 
 | `limit` | integer 1 to 200 | `50` | Per bucket. A coverage entry averages ~800 bytes, so even 200 is a large response; the ceiling exists so the schema cannot advertise a page nobody should ask for |
 | `offset` | integer ≥ 0 | `0` | Applied to every returned bucket. To page one list, prefer `query_coverage` |
 
-Start with `buckets: []`. It returns totals and scope without any bucket lists: 1.4 KB instead of 15 KB on this repository's example app, and 5 KB instead of 146 KB in one 4,924-file internal-repository measurement. Read the shape first, then request one bucket. In the same internal measurement, six buckets at `limit: 200` produced 527 KB before the server cap was applied. Your repository and client limits will differ.
+Start with `buckets: []`. It returns totals and scope without any bucket lists: 1.4 KB instead of 15 KB on this repository's example app, and 5 KB instead of 146 KB on an application with 4,924 files. Read the shape first, then request one bucket. There, six buckets at `limit: 200` produced 527 KB before the server cap was applied. Your repository and client limits will differ.
 
 Omit `class` and `file` to scan the whole project. Scoping happens by path, so `class` also pulls in page objects sharing that file, and `meta.alsoIncluded` names them. A `file` that declares no page object fails with `file_not_found` rather than returning a report in which everything looks uncovered.
 
@@ -436,11 +436,11 @@ That matters when the same ID lives on both sides of the forwarding line. Two fi
 | `unprovenOccurrences` | The same ID is also written this many times as a component prop that nothing proved reaches the DOM |
 | `unprovenAt` | The first of those sites, so you can go and look |
 
-In one anonymized internal example, `GuestsPageObject.GuestItems[item].Info` came back `confidence: "exact"` against `HistoryEventItem.tsx:48`, an unrelated component. The `<WithIcon data-tid="Info">` the page object targeted was a prop that never reached the DOM, so the selector was broken despite the clean-looking match. The match itself was not wrong; it was incomplete evidence. The entry now carries `unprovenOccurrences: 1` and points at `GuestItemInfo.tsx:94`.
+For example, `TeamPage.Members[item].Info` came back `confidence: "exact"` against `ActivityEntry.tsx:48`, an unrelated component. The `<IconLabel data-tid="Info">` the page object targeted was a prop that never reached the DOM, so the selector was broken despite the clean-looking match. The match itself was not wrong; it was incomplete evidence. The entry now carries `unprovenOccurrences: 1` and points at `MemberCardInfo.tsx:94`.
 
 `summary.coverage` is `coveredUiTestIds / matchableUiTestIds`, or **`null`** when nothing was matchable. It is never `1` for a scan that found nothing, which is the failure mode that used to make a misconfigured server look healthy. `scope` reports what the two sides were drawn from, including component tags coming from modules outside the scanned sources.
 
-The same asymmetry is why `uncoveredTestIds` is left out of a scoped call by default. Scoping narrows the selectors, but that list still contains every uncovered ID in the application, including IDs covered by page objects you did not name. In one internal measurement, the irrelevant list added 61,788 bytes. `summary.uncoveredTestIds` still counts it, and `includeUnused: true` or `buckets: ["uncoveredTestIds"]` still returns it.
+The same asymmetry is why `uncoveredTestIds` is left out of a scoped call by default. Scoping narrows the selectors, but that list still contains every uncovered ID in the application, including IDs covered by page objects you did not name. On one large application, the irrelevant list added 61,788 bytes. `summary.uncoveredTestIds` still counts it, and `includeUnused: true` or `buckets: ["uncoveredTestIds"]` still returns it.
 
 `coverage` is also `null` when you scope the call with `class` or `file`, with a `coverage-scope-narrowed` warning. Scoping narrows the selectors but not the rendered IDs they are compared against, and there is no honest way to narrow the second half: nothing statically ties a page object to a subset of the UI. The two counts still ship in `summary`, so you can read them; the ratio between them would answer a question nobody asked.
 
