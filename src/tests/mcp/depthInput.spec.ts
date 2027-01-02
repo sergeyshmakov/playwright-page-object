@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { lowerDepthAdvice } from "../../mcp/present/hints";
 import {
 	callTool,
 	closeAllClients,
@@ -27,6 +28,13 @@ describe("the depth parameter", () => {
 			return data;
 		});
 		expect(zero).toEqual(one);
+	});
+
+	/** An oversized answer must not advise a depth that cannot go lower. */
+	it("advises a lower depth only when there is one", () => {
+		expect(lowerDepthAdvice(3)).toBe(" a lower depth (this call used 3),");
+		expect(lowerDepthAdvice(0)).toBe("");
+		expect(lowerDepthAdvice(1)).toBe("");
 	});
 
 	/** Some clients show a model the type of a parameter and nothing else. */

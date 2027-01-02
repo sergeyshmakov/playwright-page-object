@@ -8,7 +8,7 @@ import {
 import { apiHintsFor } from "../api";
 import { ToolError } from "../errors";
 import { renderPageObjectOutline } from "../outline";
-import { listEmptyHint } from "../present/hints";
+import { listEmptyHint, lowerDepthAdvice } from "../present/hints";
 import { summaryEntry } from "../present/pageObjects";
 import { ok } from "../respond";
 import {
@@ -174,7 +174,7 @@ export function handleGetPageObjectTree(
 	};
 
 	const shrink = {
-		shrinkHint: `Re-call with format:"outline", a lower depth (this call used ${args.depth}), or includeMethods:false.`,
+		shrinkHint: `Re-call with format:"outline",${lowerDepthAdvice(args.depth)} or includeMethods:false.`,
 		onDelivered: () => {
 			warnings.delivered();
 			api.delivered();

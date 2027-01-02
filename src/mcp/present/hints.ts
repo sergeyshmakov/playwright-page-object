@@ -7,6 +7,7 @@ import {
 } from "../../analysis";
 import { hintForSuggestions, ToolError } from "../errors";
 import { MAX_ERROR_LIST } from "../respond";
+import { treeDepth } from "../schemas";
 import { isScannedFile } from "./paths";
 
 export interface EmptyIndexContext {
@@ -36,6 +37,16 @@ function emptyIndexHint(context: EmptyIndexContext): string {
 		: "";
 	const preferred = context.candidates[0]?.file ?? "<other tsconfig>";
 	return `${lead} ${candidates}${truncated} Restart the MCP server with --tsconfig ${JSON.stringify(preferred)}. If that config excludes application sources, also pass --src-dir for every application and test source directory that must remain in the scan.`;
+}
+
+/**
+ * The clause of a `too_large` hint that suggests a smaller `depth`, or nothing
+ * when the walk was already at its lowest: advice that cannot be followed costs
+ * a call and returns the same error.
+ */
+export function lowerDepthAdvice(depth: number): string {
+	const walked = treeDepth(depth);
+	return walked > 1 ? ` a lower depth (this call used ${walked}),` : "";
 }
 
 /**

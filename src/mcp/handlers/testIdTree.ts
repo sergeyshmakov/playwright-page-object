@@ -16,7 +16,11 @@ import {
 	subtreeStats,
 	traversalGap,
 } from "../present/gaps";
-import { lookupHint, missingComponent } from "../present/hints";
+import {
+	lookupHint,
+	lowerDepthAdvice,
+	missingComponent,
+} from "../present/hints";
 import { isScannedFile } from "../present/paths";
 import { ok } from "../respond";
 import { type getTestIdTreeInput, treeDepth } from "../schemas";
@@ -252,7 +256,7 @@ export function handleGetTestIdTree(
 	};
 
 	const shrink = {
-		shrinkHint: `Re-call with format:"outline", a lower depth (this call used ${depth}), or scope the walk with \`file\` or \`component\`.`,
+		shrinkHint: `Re-call with format:"outline",${lowerDepthAdvice(depth)} or scope the walk with \`file\` or \`component\`.`,
 		onDelivered: warnings.delivered,
 	};
 
