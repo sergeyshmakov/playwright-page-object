@@ -296,6 +296,20 @@ describe("a server with several worktrees", () => {
 		});
 	});
 
+	it("blames the worktree, not the server, for a config the worktree lacks", async () => {
+		const { main, outer } = fixture;
+		writeFile(main, "tsconfig.e2e.json", "{}");
+		const { client } = await connect(main, { tsconfig: "tsconfig.e2e.json" });
+		const { envelope } = await callTool(client, "list_page_objects", {
+			root: outer,
+		});
+		expect(envelope.error?.message).toContain("--tsconfig is not a file");
+		expect(envelope.error).toMatchObject({
+			root: real(outer),
+			branch: "outer",
+		});
+	});
+
 	it("refuses a foreign directory and lists what it can read", async () => {
 		await withWorktrees(async ({ client, main, trees }) => {
 			const { envelope } = await callTool(client, "list_page_objects", {

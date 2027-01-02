@@ -194,7 +194,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			return resolveRoot(options, args);
 		} catch (thrown) {
 			const error = toToolError(thrown);
-			error.origin = originFields({
+			error.origin ??= originFields({
 				...resolveRoot(options, {}),
 				// The error lists the checkouts itself.
 				chosen: true,

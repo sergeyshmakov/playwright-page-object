@@ -255,15 +255,10 @@ export function resolveRoot(
 	const target = named ?? ofFile ?? repository?.current;
 	const own = repository?.current;
 	const offset = own ? below(own.root, canonical(ownRoot)) : "";
-	return {
-		options:
-			own && target && target.root !== own.root
-				? optionsFor(server, own, target)
-				: server,
-		root:
-			own && target && target.root !== own.root
-				? under(target.root, offset)
-				: toPosix(ownRoot),
+	const moves = own && target && target.root !== own.root;
+	const settled: RootTarget = {
+		options: server,
+		root: moves ? under(target.root, offset) : toPosix(ownRoot),
 		branch: target?.branch ?? null,
 		chosen: args.root !== undefined || ofFile !== undefined,
 		others: (repository?.checkouts ?? []).filter(
@@ -271,6 +266,19 @@ export function resolveRoot(
 		),
 		offset,
 	};
+	if (!moves) {
+		return settled;
+	}
+	try {
+		return { ...settled, options: optionsFor(server, own, target) };
+	} catch (thrown) {
+		// The checkout is settled and its contents are the problem, so the error
+		// is about that checkout and not about the one of the server.
+		if (thrown instanceof ToolError) {
+			thrown.origin = originFields(settled);
+		}
+		throw thrown;
+	}
 }
 
 /** Enough to choose from; a file usually exists everywhere or in one place. */

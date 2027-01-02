@@ -178,6 +178,10 @@ describe("resolveRoot", () => {
 				);
 				expect(error.message).toContain(`${flag} is not a file`);
 				expect(error.message).toContain("(outer)");
+				expect(error.origin).toMatchObject({
+					root: real(outer),
+					branch: "outer",
+				});
 			}
 		});
 	});
