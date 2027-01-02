@@ -21,7 +21,7 @@ export type UiUnresolvedReason =
 	| "depth-limit-reached"
 	| "node-budget-reached"
 	/**
-	 * A call to a same-file function that returns JSX — `{getCheckinIcon()}` — that
+	 * A call to a same-file function that returns JSX — `{getStatusIcon()}` — that
 	 * the walk could not inline: it calls itself on this path, or its body produced
 	 * no node. `raw` carries the call as written.
 	 *

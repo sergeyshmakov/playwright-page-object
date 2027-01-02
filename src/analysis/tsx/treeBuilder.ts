@@ -78,7 +78,7 @@ import type { TestIdTreeOptions } from "./tree";
  * to a variable declared in the same component body, including a call with an
  * inline function argument, which is what makes `useMemo(() => <div/>)` work
  * with no `useMemo`-specific code. A *call* to a same-file function that
- * returns JSX — `{getCheckinIcon()}` — inlined at the call site; see
+ * returns JSX — `{getStatusIcon()}` — inlined at the call site; see
  * {@link TreeBuilder.renderHelperOf}. Conditionals, logical operators,
  * `.map`/`.flatMap` with an inline callback, fragments and type-assertion
  * wrappers.
@@ -931,7 +931,7 @@ class TreeBuilder {
 					Node.isArrowFunction(argument) || Node.isFunctionExpression(argument);
 				return inline && containsJsx(argument) ? recur(argument) : [];
 			});
-			// `{getCheckinIcon()}` — a local render helper. Inlined where it can be,
+			// `{getStatusIcon()}` — a local render helper. Inlined where it can be,
 			// marked where it cannot: this is the one shape that used to return `[]`
 			// with nothing said about it, so four real ids left the tree while
 			// `fidelityReason` blamed unrelated external modules.

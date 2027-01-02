@@ -27,7 +27,7 @@ import type { ComponentDefinition } from "./componentGraph";
  * to a variable declared in the same component body, including a call with an
  * inline function argument, which is what makes `useMemo(() => <div/>)` work
  * with no `useMemo`-specific code. A *call* to a same-file function that
- * returns JSX — `{getCheckinIcon()}` — inlined at the call site; see
+ * returns JSX — `{getStatusIcon()}` — inlined at the call site; see
  * {@link TreeBuilder.renderHelperOf}. Conditionals, logical operators,
  * `.map`/`.flatMap` with an inline callback, fragments and type-assertion
  * wrappers.

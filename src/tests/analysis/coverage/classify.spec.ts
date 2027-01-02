@@ -155,15 +155,15 @@ describe("classifySelector — the evidence ladder", () => {
 	// call the selector for it dead — two contradictory claims in one payload.
 	it("E: a literal found inside a runtime-built id is not dead", () => {
 		const result = classifySelector(
-			{ testId: "RoomsCategoryItem" },
+			{ testId: "ProjectsGroupItem" },
 			sides({
-				unknownRaw: [dynamicOccurrence("formatTID(RoomsCategoryItem, index)")],
+				unknownRaw: [dynamicOccurrence("indexedId(ProjectsGroupItem, index)")],
 			}),
 		);
 		expect(result).toMatchObject({
 			stage: "E",
 			verdict: "dynamic-testid-expression",
-			literal: "RoomsCategoryItem",
+			literal: "ProjectsGroupItem",
 		});
 	});
 

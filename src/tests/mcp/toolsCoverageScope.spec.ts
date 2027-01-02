@@ -174,7 +174,7 @@ describe("coverage scoping over the transport", () => {
 	 * "293 of 375 nodes were left unexpanded" is a count, not a list, so an agent
 	 * could not tell "this id does not exist" from "the walk did not reach it" —
 	 * and the whole promise of the tool is that absence means something. Measured
-	 * on the real repo: a tree rooted at `GuestsList.tsx` reported ids from lines
+	 * on the real repo: a tree rooted at `MembersList.tsx` reported ids from lines
 	 * 29–50 of a component file and omitted two from lines 18 and 23 of the same
 	 * file, which `map_coverage` located exactly.
 	 */
