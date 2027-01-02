@@ -181,7 +181,9 @@ export interface Repository {
  * branch switched, while the server runs.
  */
 export function readRepository(directory: string): Repository | null {
-	const location = locate(directory);
+	// The real directory: above a link lies the place of the link, not the
+	// repository it leads into.
+	const location = locate(canonical(directory));
 	if (!location) {
 		return null;
 	}

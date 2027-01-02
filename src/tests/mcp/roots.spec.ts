@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../../mcp/errors";
@@ -132,6 +132,25 @@ describe("resolveRoot", () => {
 				);
 				expect(real(options.srcDirs?.[0] ?? ""), spelled).toBe(real(outer));
 			}
+		});
+	});
+
+	it("follows a link that the server was started through", async () => {
+		await withWorktrees(({ base, main, outer }) => {
+			const link = path.join(base, "app-link");
+			symlinkSync(path.join(main, "app"), link, "junction");
+			const server = {
+				projectRoot: link,
+				srcDirs: [path.join(link, "src")],
+				tsconfig: path.join(main, "app", "tsconfig.json"),
+			};
+			expect(resolveRoot(server, {})).toMatchObject({ branch: "main" });
+			const app = `${real(outer)}/app`;
+			expect(resolveRoot(server, { root: outer }).options).toEqual({
+				projectRoot: app,
+				srcDirs: [`${app}/src`],
+				tsconfig: `${app}/tsconfig.json`,
+			});
 		});
 	});
 
