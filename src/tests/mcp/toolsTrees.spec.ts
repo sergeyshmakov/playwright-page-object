@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+	ALL_BUCKETS,
 	callTool,
 	closeAllClients,
 	connect,
@@ -66,7 +67,9 @@ describe("tree tools over the transport", () => {
 
 	it("map_coverage reports role selectors as unverifiable, never dead", async () => {
 		const { client } = await connect(exampleRoot);
-		const { isError, envelope } = await callTool(client, "map_coverage", {});
+		const { isError, envelope } = await callTool(client, "map_coverage", {
+			buckets: ALL_BUCKETS,
+		});
 
 		expect(isError).toBe(false);
 		expect(envelope.ok).toBe(true);

@@ -4,10 +4,13 @@ import path from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { expect } from "vitest";
 import type { McpServerOptions } from "../../../mcp/options";
-import { MAX_BUCKET_LIMIT } from "../../../mcp/schemas";
+import { COVERAGE_BUCKETS, MAX_BUCKET_LIMIT } from "../../../mcp/schemas";
 
 /** The real schema ceiling, imported so the test cannot drift from it. */
 export const MAX_BUCKET_PAGE = MAX_BUCKET_LIMIT;
+
+/** Every coverage list. A call that names none returns the totals instead. */
+export const ALL_BUCKETS = [...COVERAGE_BUCKETS];
 
 import { createMcpServer } from "../../../mcp/server";
 

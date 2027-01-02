@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { MAX_RESPONSE_BYTES } from "../../mcp/respond";
 import {
+	ALL_BUCKETS,
 	callTool,
 	closeAllClients,
 	connect,
@@ -322,7 +323,7 @@ describe("coverage paging over the transport", () => {
 				const { isError, envelope, text } = await callTool(
 					client,
 					"map_coverage",
-					{ limit: MAX_BUCKET_PAGE },
+					{ buckets: ALL_BUCKETS, limit: MAX_BUCKET_PAGE },
 				);
 
 				expect(isError).toBe(false);

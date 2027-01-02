@@ -19,6 +19,7 @@ import {
 	type BucketSlice,
 	coverageResult,
 	coverageShrinkHint,
+	defaultBucketsHint,
 	degradeHint,
 	pagingHint,
 	selectedBuckets,
@@ -168,21 +169,14 @@ export function handleMapCoverage(
 		assumeForwarded,
 	});
 
-	// A scoped call narrows the selectors and cannot narrow the ids they are
-	// compared against, so `uncoveredTestIds` is still every id in the
-	// application - measured at 61,788 bytes on a real app, to answer a question
-	// about one class. The report says so in a warning, but the caller pays the
-	// whole list to read it. So the list is off by default exactly when it is
-	// least likely to be what was meant, and the caller can still ask.
 	const scoped = poInclude !== undefined;
-	const includeUnused = args.includeUnused ?? !scoped;
 	const { buckets, ignored } = selectedBuckets(
 		args.buckets as CoverageBucket[] | undefined,
-		includeUnused,
-		args.includeUnused !== undefined,
+		scoped,
+		args.includeUnused,
 	);
-	const unusedDefaultedOff =
-		scoped && args.includeUnused === undefined && args.buckets === undefined;
+	const defaulted =
+		args.buckets === undefined && args.includeUnused === undefined;
 	// One `offset` across every returned bucket, rather than one per bucket: the
 	// way an agent actually pages is to ask for a single bucket and walk it
 	// (`query_coverage`, or `buckets:["unknownTestIds"]`), and a map of offsets
@@ -233,11 +227,7 @@ export function handleMapCoverage(
 		slices,
 		offset,
 		onDelivered: warnings.delivered,
-		shrinkHint: coverageShrinkHint(
-			args.buckets as CoverageBucket[] | undefined,
-			args.limit,
-			coverageId,
-		),
+		shrinkHint: coverageShrinkHint([...buckets], args.limit, coverageId),
 		buildMeta: (paging) => ({
 			attribute: report.attribute,
 			attributeSource,
@@ -267,9 +257,7 @@ export function handleMapCoverage(
 				report.warnings,
 				degradeHint(paging, coverageId) ??
 					pagingHint(offset, slices.length, paging.returned, largest) ??
-					(unusedDefaultedOff
-						? `uncoveredTestIds was left out: this call is scoped to a page object, and that list is project-wide whatever the scope, so it would mostly be ids other page objects cover (summary.uncoveredTestIds still counts them). Ask for it with buckets:["uncoveredTestIds"] or includeUnused:true.`
-						: undefined),
+					(defaulted ? defaultBucketsHint(scoped, coverageId) : undefined),
 			),
 		}),
 	});

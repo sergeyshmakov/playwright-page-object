@@ -352,14 +352,17 @@ describe("entry resolution over the transport", () => {
 			});
 			const data = scoped.envelope.data as {
 				uncoveredTestIds?: unknown[];
+				deadSelectors: unknown[];
 				summary: { uncoveredTestIds: number };
 			};
 
 			expect(data.uncoveredTestIds).toBeUndefined();
+			// The question a scoped call is made to ask is answered.
+			expect(data.deadSelectors).toHaveLength(1);
 			// Left out of the payload, never out of the accounting.
 			expect(data.summary.uncoveredTestIds).toBe(2);
 			expect(String(scoped.envelope.meta?.hint ?? "")).toContain(
-				'buckets:["uncoveredTestIds"]',
+				"uncoveredTestIds is project-wide",
 			);
 
 			// Asking still works, both ways.
@@ -382,9 +385,10 @@ describe("entry resolution over the transport", () => {
 			).toHaveLength(2);
 		});
 
-		// An unscoped call is unchanged: there the list is the answer.
 		await withProject("ppo-unscoped-unused-", files, async (client) => {
-			const { envelope } = await callTool(client, "map_coverage", {});
+			const { envelope } = await callTool(client, "map_coverage", {
+				includeUnused: true,
+			});
 			expect(
 				(envelope.data as { uncoveredTestIds: unknown[] }).uncoveredTestIds,
 			).toHaveLength(2);

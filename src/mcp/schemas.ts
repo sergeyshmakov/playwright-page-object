@@ -165,16 +165,11 @@ export const mapCoverageInput = toolInput("map_coverage", {
 		.describe(
 			"Treat test IDs written on component tags as rendered for this report. Overrides the --assume-forwarded server default, including false to restore conservative classification. Every affected match stays labelled as assumed.",
 		),
-	// Optional rather than `.default(true)`, because the useful default depends
-	// on the call: scoping with class/file narrows the selectors and cannot
-	// narrow the rendered ids they are compared against, so uncoveredTestIds
-	// stays project-wide and is mostly ids other page objects cover - 61,788
-	// bytes of them on a real app, to answer a question about one class.
 	includeUnused: z
 		.boolean()
 		.optional()
 		.describe(
-			"Include uncoveredTestIds (rendered ids no page object uses). Defaults to true for a whole-project scan and to false when class or file is set, because that list stays project-wide however the page-object side is scoped; pass true to override, or ask for the bucket by name. Ignored when buckets is given.",
+			"Adds uncoveredTestIds (rendered ids no page object uses) to the lists a call returns by default. That list is project-wide even when class or file is set. Ignored when buckets is given.",
 		),
 	includeRawLocators: z
 		.boolean()
@@ -186,13 +181,10 @@ export const mapCoverageInput = toolInput("map_coverage", {
 		.array(z.enum(COVERAGE_BUCKETS))
 		.optional()
 		.describe(
-			"Return only these lists. summary and scope always ship, so [] returns just those two. Wins over includeUnused, which is then echoed in meta.ignored.",
+			"The lists to return. Without it a call returns only summary and scope, plus deadSelectors when class or file is set. summary counts every list either way. Wins over includeUnused, which is then echoed in meta.ignored.",
 		),
-	// 50, not 200: six buckets at 200 is half a megabyte on a large repository,
-	// and the default call is the one an agent makes before it knows the shape
-	// of the answer. At 50 a whole-project report fits, and `offset` pages the
-	// bucket that turns out to matter. Measured on a 4,924-file app: 527 KB
-	// rejected at 200, 145 KB returned at 50.
+	// 50, not 200: six buckets at 200 is half a megabyte on a large repository.
+	// `offset` pages the one that turns out to matter.
 	limit: z
 		.number()
 		.int()
