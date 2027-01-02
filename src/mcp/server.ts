@@ -11,7 +11,7 @@ import {
 	type TextResult,
 	toToolError,
 } from "./respond";
-import { originFields, resolveRoot } from "./roots";
+import { originFields, type RootTarget, resolveRoot } from "./roots";
 import {
 	getPageObjectTreeInput,
 	getTestIdTreeInput,
@@ -160,29 +160,36 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	const session = { warnings: new WarningLedger() };
 
 	/**
-	 * Runs a handler on the checkout the call is about. Whatever comes back,
-	 * an answer or an error, says which one that was.
+	 * Runs `answer` on one checkout. Whatever comes back, an answer or an
+	 * error, says which one that was.
 	 */
+	const at = (
+		target: RootTarget,
+		answer: (workspace: Workspace, call: ToolSession) => TextResult,
+	): TextResult => {
+		const origin = originFields(target);
+		try {
+			return answer(workspaceFor(target.options), { ...session, origin });
+		} catch (thrown) {
+			const error = toToolError(thrown);
+			error.origin = origin;
+			throw error;
+		}
+	};
+
+	/** The handler of a tool whose arguments name the checkout. */
 	const inCheckout = <Args extends { root?: string; file?: string }>(
 		handler: (
 			workspace: Workspace,
 			args: Args,
-			session: ToolSession,
+			call: ToolSession & { target: RootTarget },
 		) => TextResult,
 	) =>
 		safeHandler((args: Args) => {
 			const target = resolveRoot(options, args);
-			const origin = originFields(target);
-			try {
-				return handler(workspaceFor(target.options), args, {
-					...session,
-					origin,
-				});
-			} catch (thrown) {
-				const error = toToolError(thrown);
-				error.origin = origin;
-				throw error;
-			}
+			return at(target, (workspace, call) =>
+				handler(workspace, args, { ...call, target }),
+			);
 		});
 
 	server.registerTool(
@@ -251,9 +258,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleQueryCoverage(workspaceFor(options), args, handles, session),
-		),
+		safeHandler((args) => {
+			// The id knows its checkout, and holding it is a choice already made.
+			const issued = handles.targetOf(args.coverageId);
+			const target = issued
+				? { ...issued, chosen: true }
+				: resolveRoot(options, {});
+			return at(target, (workspace, call) =>
+				handleQueryCoverage(workspace, args, handles, call),
+			);
+		}),
 	);
 
 	return server;

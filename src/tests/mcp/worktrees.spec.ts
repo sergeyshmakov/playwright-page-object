@@ -130,6 +130,26 @@ describe("a server with several worktrees", () => {
 		});
 	});
 
+	it("pages the reports of two worktrees in turn", async () => {
+		await withWorktrees(async ({ client, trees }) => {
+			const ids = new Map<string, string>();
+			for (const [branch, root] of Object.entries(trees)) {
+				const { envelope } = await callTool(client, "map_coverage", { root });
+				ids.set(branch, String(envelope.meta?.coverageId));
+			}
+			// Twice each, alternating: neither may end the other.
+			for (const branch of ["inner", "outer", "inner", "outer"]) {
+				const { isError, envelope } = await callTool(client, "query_coverage", {
+					coverageId: ids.get(branch),
+					bucket: "matched",
+				});
+				expect(isError, branch).toBe(false);
+				expect(envelope.meta?.branch).toBe(branch);
+				expect(JSON.stringify(envelope.data)).toContain(`${branch}Button`);
+			}
+		});
+	});
+
 	it("says which checkout it read, and that there are others, when nobody chose", async () => {
 		await withWorktrees(async ({ client, main }) => {
 			// Twice: a subagent on the same connection has not seen the first answer.

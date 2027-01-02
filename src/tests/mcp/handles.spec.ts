@@ -228,4 +228,23 @@ describe("CoverageHandles", () => {
 		expect(HANDLE_LIFETIME_TEXT).toContain(`${HANDLE_TTL_MS / 60_000} minutes`);
 		expect(HANDLE_LIFETIME_TEXT).toContain("expired_handle");
 	});
+
+	it("keeps the handle of another root when a new one is issued", () => {
+		const [here, there] = ["/here", "/there"].map((root) =>
+			makeWorkspace(
+				{ "src/App.tsx": "export const a = 1;" },
+				{ projectRoot: root },
+			),
+		);
+		const handles = new CoverageHandles();
+		const first = handles.create(here, snapshot("here"));
+		const second = handles.create(there, snapshot("there"));
+		expect(handles.resolve(first, here).ok).toBe(true);
+		expect(handles.resolve(second, there).ok).toBe(true);
+		// An edit ends the handles of its own root only.
+		here.bumpEpoch();
+		handles.create(there, snapshot("there again"));
+		expect(handles.resolve(first, here).ok).toBe(false);
+		expect(handles.resolve(second, there).ok).toBe(true);
+	});
 });

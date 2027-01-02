@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { CoverageReport, Workspace } from "../analysis";
+import type { RootTarget } from "./roots";
 
 /**
  * Opaque handles for the MCP "Stateful Tools" pattern: a creation tool returns
@@ -64,8 +65,15 @@ interface HandleEntry {
 	 * and a rebuilt workspace restarts its epoch at 0, so an id compared on
 	 * `(root, epoch)` alone could be accepted by a *different* workspace whose
 	 * counter happens to agree.
+	 *
+	 * Weakly, because with several checkouts a handle outlives the workspace it
+	 * came from: the pool drops that one to make room for another root, and a
+	 * strong reference here would keep hundreds of megabytes of syntax trees
+	 * for a report that can no longer be paged.
 	 */
-	workspace: Workspace;
+	workspace: WeakRef<Workspace>;
+	/** The checkout the report is about. `query_coverage` has no `root`. */
+	target?: RootTarget;
 	epoch: number;
 	/** Refreshed by every successful `resolve`, so the TTL measures idleness. */
 	lastUsedAt: number;
@@ -92,7 +100,11 @@ export class CoverageHandles {
 		private readonly now: () => number = Date.now,
 	) {}
 
-	create(workspace: Workspace, snapshot: CoverageSnapshot): string {
+	create(
+		workspace: Workspace,
+		snapshot: CoverageSnapshot,
+		target?: RootTarget,
+	): string {
 		this.prune(workspace);
 		while (this.entries.size >= this.maxHandles) {
 			const oldest = this.entries.keys().next();
@@ -104,7 +116,8 @@ export class CoverageHandles {
 		const id = `cov_${randomBytes(8).toString("hex")}`;
 		this.entries.set(id, {
 			snapshot,
-			workspace,
+			workspace: new WeakRef(workspace),
+			target,
 			epoch: workspace.currentEpoch,
 			lastUsedAt: this.now(),
 		});
@@ -144,7 +157,7 @@ export class CoverageHandles {
 		// changed*. The epoch differs when a file really did change. Collapsing
 		// them meant an eviction told the caller "the analysed sources changed on
 		// disk", which is a specific claim about their repository and false.
-		if (entry.workspace !== workspace) {
+		if (entry.workspace.deref() !== workspace) {
 			this.entries.delete(id);
 			return { ok: false, reason: "rebuilt" };
 		}
@@ -160,6 +173,14 @@ export class CoverageHandles {
 		return { ok: true, snapshot: entry.snapshot };
 	}
 
+	/**
+	 * The checkout a handle was issued for, so that the call spending it can
+	 * open the same one. `undefined` for an id this store does not know.
+	 */
+	targetOf(id: string): RootTarget | undefined {
+		return this.entries.get(id)?.target;
+	}
+
 	/** Test hook. */
 	get size(): number {
 		return this.entries.size;
@@ -168,14 +189,20 @@ export class CoverageHandles {
 	/**
 	 * Drops what can no longer be spent, so a superseded report stops pinning
 	 * the memory the workspace memo has already let go of.
+	 *
+	 * A handle of another checkout is not superseded by a call about this one.
+	 * It used to be dropped here, and an agent that looked at two worktrees in
+	 * turn lost its place in both.
 	 */
 	private prune(workspace: Workspace): void {
 		const now = this.now();
 		for (const [id, entry] of this.entries) {
+			const held = entry.workspace.deref();
 			const dead =
 				now - entry.lastUsedAt > this.ttlMs ||
-				entry.workspace !== workspace ||
-				entry.epoch !== workspace.currentEpoch;
+				held === undefined ||
+				entry.epoch !== held.currentEpoch ||
+				(held !== workspace && held.root === workspace.root);
 			if (dead) {
 				this.entries.delete(id);
 			}
