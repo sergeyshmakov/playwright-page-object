@@ -402,7 +402,7 @@ The same call with `followComponents: false` from the app entry shows the other 
 | `assumeForwarded` | boolean | server default, otherwise `false` | Treat component-prop IDs as rendered for this report. Explicit `false` overrides `--assume-forwarded` |
 | `includeUnused` | boolean | `false` | Add `uncoveredTestIds` to the lists a call returns by default. Ignored when `buckets` is given |
 | `includeRawLocators` | boolean | `false` | Also scan for direct `getByTestId` / `getItemByTestId` / `filterByItemTestId` / `filterByHasTestId` calls and exact test-ID equality fragments inside `locator()` expressions in discovered page-object classes |
-| `buckets` | array | none, or `["deadSelectors"]` when `class`/`file` is set | The lists to return. Wins over `includeUnused`, which is then echoed in `meta.ignored` |
+| `buckets` | array | none, or `["deadSelectors"]` when `class`/`file` is set | The lists to return. An explicit `[]` returns none of them, even when `class` or `file` is set. Wins over `includeUnused`, which is then echoed in `meta.ignored` |
 | `limit` | integer 1 to 200 | `50` | Per bucket. A coverage entry averages ~800 bytes, so even 200 is a large response; the ceiling exists so the schema cannot advertise a page nobody should ask for |
 | `offset` | integer ≥ 0 | `0` | Applied to every returned bucket. To page one list, prefer `query_coverage` |
 
