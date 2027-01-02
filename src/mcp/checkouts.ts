@@ -147,6 +147,37 @@ function branchOf(gitDir: string): string | null {
 }
 
 /**
+ * Reads single values of a repository's own configuration, by git's rules: a
+ * later line wins, and with `extensions.worktreeConfig` the main checkout has a
+ * second file, which wins over the first. Only plain sections are read; the
+ * keys wanted here are never written in a `[section "name"]`.
+ */
+function readConfig(
+	commonDir: string,
+): (section: string, key: string) => string | undefined {
+	const values = new Map<string, string>();
+	const read = (name: string): void => {
+		let section = "";
+		for (const line of (readTrimmed(path.join(commonDir, name)) ?? "").split(
+			/\r?\n/,
+		)) {
+			const header = /^\s*\[(.+?)\]/.exec(line)?.[1];
+			const pair = /^\s*([A-Za-z][\w-]*)\s*=\s*"?(.*?)"?\s*$/.exec(line);
+			if (header !== undefined) {
+				section = header.toLowerCase();
+			} else if (pair) {
+				values.set(`${section}.${pair[1].toLowerCase()}`, pair[2]);
+			}
+		}
+	};
+	read("config");
+	if (values.get("extensions.worktreeconfig")?.toLowerCase() === "true") {
+		read("config.worktree");
+	}
+	return (section, key) => values.get(`${section}.${key}`);
+}
+
+/**
  * The checkout that the shared directory belongs to, if there is one. A bare
  * repository has worktrees and no such checkout.
  *
@@ -158,14 +189,11 @@ function mainCheckout(
 	commonDir: string,
 	current: GitLocation,
 ): Checkout | null {
-	// With `extensions.worktreeConfig`, git moves the key to the second file.
-	const config = ["config", "config.worktree"]
-		.map((name) => readTrimmed(path.join(commonDir, name)) ?? "")
-		.join("\n");
-	if (/^\s*bare\s*=\s*true\s*$/im.test(config)) {
+	const config = readConfig(commonDir);
+	if (config("core", "bare")?.toLowerCase() === "true") {
 		return null;
 	}
-	const written = /^\s*worktree\s*=\s*"?(.+?)"?\s*$/im.exec(config)?.[1];
+	const written = config("core", "worktree");
 	const top = written
 		? path.resolve(commonDir, written)
 		: current.gitDir === commonDir

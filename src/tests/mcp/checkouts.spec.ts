@@ -119,6 +119,18 @@ describe("readRepository", () => {
 					.sort();
 			expect(roots(tree)).toEqual([real(vendor), real(tree)].sort());
 			expect(roots(vendor)).toEqual(roots(tree));
+
+			// The second file wins over the first, and only where git reads it.
+			const shared = path.join(host, ".git", "modules", "vendor");
+			const elsewhere = path.join(base, "elsewhere");
+			mkdirSync(elsewhere);
+			writeFileSync(
+				path.join(shared, "config.worktree"),
+				`[other]\n\tworktree = /nowhere\n[core]\n\tworktree = ${real(elsewhere)}\n`,
+			);
+			expect(roots(tree)).toContain(real(vendor));
+			git(vendor, "config", "extensions.worktreeConfig", "true");
+			expect(roots(tree)).toEqual([real(elsewhere), real(tree)].sort());
 		});
 	});
 
