@@ -59,6 +59,23 @@ async function tools(): Promise<Map<string, string>> {
 }
 
 describe("server instructions", () => {
+	/**
+	 * One client cuts the block at about 4,096 characters without saying so. The
+	 * budget is half of that, because the text also sits in every context.
+	 */
+	it("stays well under the length at which clients cut it", async () => {
+		expect((await instructions()).length).toBeLessThanOrEqual(2_200);
+	});
+
+	/** Until a tool is loaded, some clients show a model only this much. */
+	it("says when to call, and names every tool, in the first paragraph", async () => {
+		const [first] = (await instructions()).split("\n\n");
+		expect(first).toContain("before you write or edit");
+		for (const name of (await tools()).keys()) {
+			expect(first, name).toContain(name);
+		}
+	});
+
 	it("names the format default the schema actually applies", async () => {
 		const text = await instructions();
 		const treeDefault = getTestIdTreeInput.parse({}).format;
