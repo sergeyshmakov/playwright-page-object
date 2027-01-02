@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { toolInput } from "./parameters";
 
 /**
  * Tool input schemas (zod v4). No `.refine()` anywhere — refinements are not
@@ -6,7 +7,7 @@ import * as z from "zod";
  * validated in handlers where they can produce actionable hints instead.
  */
 
-export const listPageObjectsInput = z.object({
+export const listPageObjectsInput = toolInput("list_page_objects", {
 	filter: z
 		.string()
 		.optional()
@@ -24,7 +25,7 @@ export const listPageObjectsInput = z.object({
 		),
 });
 
-export const getPageObjectTreeInput = z.object({
+export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 	class: z
 		.string()
 		.optional()
@@ -55,7 +56,7 @@ export const getPageObjectTreeInput = z.object({
 		),
 });
 
-export const getTestIdTreeInput = z.object({
+export const getTestIdTreeInput = toolInput("get_testid_tree", {
 	file: z
 		.string()
 		.optional()
@@ -123,7 +124,7 @@ export const COVERAGE_BUCKETS = [
 	"unknownTestIds",
 ] as const;
 
-export const mapCoverageInput = z.object({
+export const mapCoverageInput = toolInput("map_coverage", {
 	class: z
 		.string()
 		.optional()
@@ -190,7 +191,7 @@ export const mapCoverageInput = z.object({
 		),
 });
 
-export const queryCoverageInput = z.object({
+export const queryCoverageInput = toolInput("query_coverage", {
 	coverageId: z
 		.string()
 		.min(1)
