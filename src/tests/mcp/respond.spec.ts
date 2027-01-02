@@ -59,6 +59,14 @@ describe("ok", () => {
 		);
 	});
 
+	/** The size is only known once the answer is built, so nothing throws here. */
+	it("says which checkout a refused answer was about", () => {
+		const origin = { root: "/repo-feature", branch: "feature" };
+		const envelope = parse(ok(oversized(), { ...origin, scanned: 3 }));
+		expect(envelope.error).toMatchObject({ code: "too_large", ...origin });
+		expect(envelope.error).not.toHaveProperty("scanned");
+	});
+
 	it("falls back to generic advice when a tool offers none", () => {
 		const envelope = parse(ok(oversized()));
 		expect(envelope.error?.code).toBe("too_large");

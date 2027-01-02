@@ -8,7 +8,15 @@ import {
 	envelopeValidationErrors,
 	MAX_RESPONSE_BYTES,
 	safeHandler,
+	type TextResult,
+	toToolError,
 } from "./respond";
+import {
+	foundElsewhere,
+	originFields,
+	type RootTarget,
+	resolveRoot,
+} from "./roots";
 import {
 	getPageObjectTreeInput,
 	getTestIdTreeInput,
@@ -16,6 +24,7 @@ import {
 	mapCoverageInput,
 	queryCoverageInput,
 } from "./schemas";
+import type { ToolSession } from "./toolContext";
 import {
 	handleGetPageObjectTree,
 	handleGetTestIdTree,
@@ -81,6 +90,8 @@ const INSTRUCTIONS = `Read-only static analysis of Playwright page objects (play
 
 Indexed are classes with a selector decorator (@Selector, @ListSelector, @RootSelector, @ListRootSelector, @SelectorBy*, @RootSelectorBy*), classes that extend PageObject, ListPageObject or RootPageObject, and classes bound in createFixtures. A control known only as a decorator's factory argument is left out of list_page_objects, but get_page_object_tree shows it. An empty list means that nothing in scope uses this library, not that the repository has no page objects: report that, and do not invent one. get_testid_tree reads JSX/TSX and needs none of this. For a suite built on raw locators, pass includeRawLocators: true to map_coverage.
 
+One server reads every git worktree of its repository. If you work in another checkout than the server, pass root, an absolute path inside yours. Every answer, errors included, names the root and branch it describes.
+
 Answers reflect the files on disk at the moment of the call. Only the server's own flags, such as --src-dir, need a restart.
 
 Both tree tools default to format:"${FORMAT_DEFAULT}"; the other one is format:"${FORMAT_ALTERNATIVE}". Outline is for reading, json for a program that parses fields. Members are plain properties, so the tree is the call chain: \`checkoutPage.CartItems.first().RemoveButton\`. A member marked unknown or dynamic was not resolved: read its source, never guess.
@@ -120,14 +131,6 @@ function readVersion(): string {
  * first tool call so the stdio handshake stays fast.
  */
 export function createMcpServer(options: McpServerOptions): McpServer {
-	const workspaceOptions = {
-		projectRoot: options.projectRoot,
-		tsconfig: options.tsconfig,
-		playwrightConfig: options.playwrightConfig,
-		include: options.srcDirs,
-		maxFiles: options.maxFiles,
-		attribute: options.attribute,
-	};
 	// One pool per server, like the handle store below: a second server in the
 	// same process analyses its own root and must not be handed a workspace
 	// built for another one.
@@ -136,7 +139,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	// workspace on first use and afterwards returns the cached one (LRU of 2)
 	// only after an mtime revalidation sweep. That sweep is what makes a
 	// long-lived stdio session see edits made since the previous call.
-	const getWorkspace = (): Workspace => workspaces.acquire(workspaceOptions);
+	const workspaceFor = (target: McpServerOptions): Workspace =>
+		workspaces.acquire({
+			projectRoot: target.projectRoot,
+			tsconfig: target.tsconfig,
+			playwrightConfig: target.playwrightConfig,
+			include: target.srcDirs,
+			maxFiles: target.maxFiles,
+			attribute: target.attribute,
+		});
 
 	const server = new McpServer(
 		{ name: "playwright-page-object", version: readVersion() },
@@ -155,6 +166,69 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	// saw the original.
 	const session = { warnings: new WarningLedger() };
 
+	/**
+	 * Runs `answer` on one checkout. Whatever comes back, an answer or an
+	 * error, says which one that was.
+	 */
+	const at = (
+		target: RootTarget,
+		answer: (workspace: Workspace, call: ToolSession) => TextResult,
+	): TextResult => {
+		const origin = originFields(target);
+		try {
+			return answer(workspaceFor(target.options), { ...session, origin });
+		} catch (thrown) {
+			const error = toToolError(thrown);
+			error.origin = origin;
+			throw error;
+		}
+	};
+
+	/**
+	 * The checkout that the arguments name. When they name none that can be read,
+	 * the error says where this server is, which is what the caller has to know
+	 * to correct them.
+	 */
+	const settle = (args: { root?: string; file?: string }): RootTarget => {
+		try {
+			return resolveRoot(options, args);
+		} catch (thrown) {
+			const error = toToolError(thrown);
+			error.origin ??= originFields({
+				...resolveRoot(options, {}),
+				// The error lists the checkouts itself.
+				chosen: true,
+			});
+			throw error;
+		}
+	};
+
+	/** The handler of a tool whose arguments name the checkout. */
+	const inCheckout = <Args extends { root?: string; file?: string }>(
+		handler: (
+			workspace: Workspace,
+			args: Args,
+			call: ToolSession & { target: RootTarget },
+		) => TextResult,
+	) =>
+		safeHandler((args: Args) => {
+			const target = settle(args);
+			return at(target, (workspace, call) => {
+				try {
+					return handler(workspace, args, { ...call, target });
+				} catch (thrown) {
+					const error = toToolError(thrown);
+					const place =
+						error.code === "file_not_found" && args.file
+							? foundElsewhere(target, args.file)
+							: undefined;
+					// First, because it answers the question the other advice only
+					// circles: the path is right, and the checkout is not.
+					throw place ? error.withHint(place) : error;
+				}
+			});
+		});
+
 	server.registerTool(
 		"list_page_objects",
 		{
@@ -163,7 +237,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			inputSchema: listPageObjectsInput,
 			annotations: READ_ONLY,
 		},
-		safeHandler((args) => handleListPageObjects(getWorkspace(), args, session)),
+		inCheckout(handleListPageObjects),
 	);
 
 	server.registerTool(
@@ -175,9 +249,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleGetPageObjectTree(getWorkspace(), args, session),
-		),
+		inCheckout(handleGetPageObjectTree),
 	);
 
 	server.registerTool(
@@ -188,10 +260,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			inputSchema: getTestIdTreeInput,
 			annotations: READ_ONLY,
 		},
-		safeHandler((args) =>
-			handleGetTestIdTree(getWorkspace(), args, {
+		inCheckout((workspace, args, call) =>
+			handleGetTestIdTree(workspace, args, {
+				...call,
 				assumeForwarded: options.assumeForwarded,
-				warnings: session.warnings,
 			}),
 		),
 	);
@@ -205,11 +277,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleMapCoverage(getWorkspace(), args, {
+		inCheckout((workspace, args, call) =>
+			handleMapCoverage(workspace, args, {
+				...call,
 				assumeForwarded: options.assumeForwarded,
 				handles,
-				warnings: session.warnings,
 			}),
 		),
 	);
@@ -223,9 +295,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			annotations: READ_ONLY,
 			_meta: LARGE_RESULT,
 		},
-		safeHandler((args) =>
-			handleQueryCoverage(getWorkspace(), args, handles, session),
-		),
+		safeHandler((args) => {
+			// The id knows its checkout.
+			const target = settle({ root: handles.rootOf(args.coverageId) });
+			return at(target, (workspace, call) =>
+				handleQueryCoverage(workspace, args, handles, call),
+			);
+		}),
 	);
 
 	return server;

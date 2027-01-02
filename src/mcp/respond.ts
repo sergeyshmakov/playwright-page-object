@@ -1,5 +1,5 @@
 import { AnalysisLimitError, AnalysisTargetError } from "../analysis";
-import { ToolError, type ToolErrorCode } from "./errors";
+import { type AnswerOrigin, ToolError, type ToolErrorCode } from "./errors";
 import { logger } from "./logger";
 
 /**
@@ -120,13 +120,14 @@ export function ok(
 		return { content: [{ type: "text", text: serialized }] };
 	}
 
-	return fail(
-		new ToolError(
-			"too_large",
-			`Response is ${bytes} bytes (cap ${MAX_RESPONSE_BYTES}).`,
-			{ hint: options.shrinkHint ?? GENERIC_SHRINK_HINT },
-		),
+	const tooLarge = new ToolError(
+		"too_large",
+		`Response is ${bytes} bytes (cap ${MAX_RESPONSE_BYTES}).`,
+		{ hint: options.shrinkHint ?? GENERIC_SHRINK_HINT },
 	);
+	// The refused answer knew which checkout it was about, and so must this.
+	tooLarge.origin = originIn(cleanedMeta);
+	return fail(tooLarge);
 }
 
 /**
@@ -213,6 +214,16 @@ export function fitBuckets(budget: number, slices: BucketSlice[]): BucketFit {
 /** A list of things to pick from stops being one somewhere around a dozen. */
 export const MAX_ERROR_LIST = 10;
 
+/** The fields of {@link AnswerOrigin} that a `meta` carries, if it has any. */
+function originIn(meta: ToolMeta | undefined): AnswerOrigin | undefined {
+	if (typeof meta?.root !== "string") {
+		return undefined;
+	}
+	const { root, branch, otherCheckouts, dependencies } =
+		meta as unknown as AnswerOrigin;
+	return { root, branch, otherCheckouts, dependencies };
+}
+
 export function fail(error: ToolError): TextResult {
 	const body: Record<string, unknown> = {
 		code: error.code,
@@ -233,10 +244,11 @@ export function fail(error: ToolError): TextResult {
 	if (error.hint) {
 		body.hint = error.hint;
 	}
+	Object.assign(body, error.origin);
 	return textResult({ ok: false, error: body }, true);
 }
 
-function toToolError(thrown: unknown): ToolError {
+export function toToolError(thrown: unknown): ToolError {
 	if (thrown instanceof ToolError) {
 		return thrown;
 	}

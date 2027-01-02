@@ -6,6 +6,7 @@ import {
 	normalizeRelPath,
 	type Workspace,
 } from "../analysis";
+import { below, canonical, contains } from "./checkouts";
 import { hintForSuggestions, ToolError } from "./errors";
 import { foldFile } from "./present/paths";
 
@@ -16,6 +17,17 @@ import { foldFile } from "./present/paths";
  * The opposite direction from `present/paths.ts`, which compares two paths the
  * engine itself produced.
  */
+
+/**
+ * A path as Git Bash on Windows prints it, `/c/repo`, in the spelling that the
+ * rest of the process understands. Agents copy it from their shell, and Node
+ * reads it as `C:\\c\\repo`.
+ */
+export function nativePath(value: string): string {
+	return process.platform === "win32"
+		? value.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:")
+		: value;
+}
 
 /** Characters that make a value look like an absolute path on either OS. */
 export function isAbsoluteLike(value: string): boolean {
@@ -34,8 +46,9 @@ export function isAbsoluteLike(value: string): boolean {
  */
 export function relativizeFile(
 	workspace: Workspace,
-	file: string,
+	given: string,
 ): { file: string; note?: string } {
+	const file = nativePath(given);
 	if (!isAbsoluteLike(file)) {
 		return { file };
 	}
@@ -52,6 +65,11 @@ export function relativizeFile(
 			file: relative,
 			note: `\`file\` was given as an absolute path and read as "${relative}", relative to the project root.`,
 		};
+	}
+	// The same file by another name: through a link, or by a short Windows path.
+	const [realRoot, realFile] = [canonical(workspace.root), canonical(file)];
+	if (realRoot !== realFile && contains(realRoot, realFile)) {
+		return { file: below(realRoot, realFile).slice(1) };
 	}
 	throw new ToolError(
 		"invalid_input",

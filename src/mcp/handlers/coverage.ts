@@ -26,10 +26,12 @@ import {
 } from "../present/coverage";
 import { foldFile } from "../present/paths";
 import { MAX_ERROR_LIST } from "../respond";
+import type { RootTarget } from "../roots";
 import type { mapCoverageInput, queryCoverageInput } from "../schemas";
 import { relativizeFile } from "../target";
 import {
 	configFileOf,
+	originOf,
 	type ToolSession,
 	withEnvironmentHint,
 } from "../toolContext";
@@ -45,6 +47,8 @@ export function handleMapCoverage(
 	options: Pick<McpServerOptions, "assumeForwarded"> &
 		ToolSession & {
 			handles?: CoverageHandles;
+			/** The checkout of this call, for `query_coverage` to return to. */
+			target?: RootTarget;
 		} = {},
 ) {
 	let poInclude: string[] | undefined;
@@ -206,13 +210,11 @@ export function handleMapCoverage(
 	// Minted on every call, including `buckets: []` — summary-first then page the
 	// one bucket that matters is the workflow this is for, and the summary-only
 	// call is where that walk starts.
-	const coverageId = options.handles?.create(workspace, {
-		report,
-		attributeSource,
-		assumeForwarded,
-		alsoIncluded,
-		note,
-	});
+	const coverageId = options.handles?.create(
+		workspace,
+		{ report, attributeSource, assumeForwarded, alsoIncluded, note },
+		options.target?.root,
+	);
 
 	// Once, not inside `buildMeta`: that runs up to three times while the payload
 	// is measured against the cap, and a plan that abbreviated more on each pass
@@ -229,6 +231,7 @@ export function handleMapCoverage(
 		onDelivered: warnings.delivered,
 		shrinkHint: coverageShrinkHint([...buckets], args.limit, coverageId),
 		buildMeta: (paging) => ({
+			...originOf(workspace, options),
 			attribute: report.attribute,
 			attributeSource,
 			playwrightConfig: configFileOf(workspace),
@@ -313,6 +316,7 @@ export function handleQueryCoverage(
 		onDelivered: warnings.delivered,
 		shrinkHint: `Re-call with a lower \`limit\` (this call used ${args.limit}), then page the rest with \`offset\`. map_coverage with buckets: [] returns the totals alone.`,
 		buildMeta: (paging) => ({
+			...originOf(workspace, session),
 			attribute: report.attribute,
 			attributeSource,
 			playwrightConfig: configFileOf(workspace),

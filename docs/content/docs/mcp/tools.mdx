@@ -64,7 +64,10 @@ That means `repeat` warnings of this code are still in force and their text has 
 
 | Field | Tools | Meaning |
 | --- | --- | --- |
-| `root` | `list_page_objects`, `get_page_object_tree` | Absolute path of the analyzed project root |
+| `root` | all | Absolute path of the directory this answer describes. Errors carry it too, next to `code` and `message`, unless the arguments did not fit the schema |
+| `branch` | all | Branch checked out there, or the short commit ID when there is none. Absent outside git |
+| `otherCheckouts` | all | The repository has other checkouts and the call did not choose one. Pass `root` if you work in another |
+| `dependencies` | all | The checkout has no packages installed, so components imported by package name show up as external modules |
 | `tsconfig` | `list_page_objects` | Project-relative config that supplied the analyzed program, or absent for the fallback source scan |
 | `tsconfigCandidates` | `list_page_objects` | Only when the index is empty: up to five other configs whose file sets contain direct `playwright-page-object` imports, with `file`, `filesCovered`, and `filesImportingLibrary` |
 | `tsconfigCandidatesTruncated` | `list_page_objects` | More configs, candidates, or selected source files existed than the bounded empty-index diagnostic reported |
@@ -97,7 +100,7 @@ That means `repeat` warnings of this code are still in force and their text has 
 
 | Code | Raised by | What to do |
 | --- | --- | --- |
-| `invalid_input` | all | An unknown parameter is refused, and the message names the one you probably meant and everything the tool takes. For `get_page_object_tree`, provide `class` or `file`. For a `file` value, pass a project-relative path, or an absolute one inside the project root. An absolute path outside the root, and the root itself, are rejected here rather than reported as missing |
+| `invalid_input` | all | An unknown parameter is refused, and the message names the one you probably meant and everything the tool takes. For `get_page_object_tree`, provide `class` or `file`. For a `file` value, pass a path relative to the root, or an absolute one inside any checkout of the repository. Other absolute paths, and the root itself, are rejected here rather than reported as missing. A `root` outside the repository is rejected with the list of its checkouts |
 | `class_not_found` | `get_page_object_tree`, `map_coverage` | Read `suggestions` (nearest names by edit distance), or call `list_page_objects` |
 | `ambiguous_class` | `get_page_object_tree`, `map_coverage` | Several classes share the name. Re-call with `file` set to one of the `candidates` — which are `path.ts#ClassName` keys from `get_page_object_tree` and bare file paths from `map_coverage`. Both are accepted as `file` |
 | `ambiguous_component` | `get_testid_tree` | Several files declare that component name, or `file` named only a trailing segment that fits more than one scanned file. `candidates` lists them; re-call with the full project-relative `file` |
@@ -121,6 +124,7 @@ That means `repeat` warnings of this code are still in force and their text has 
 | `filter` | string | optional | Case-insensitive substring, matched against class name **and** file path |
 | `limit` | integer 1 to 500 | `100` | |
 | `offset` | integer ≥ 0 | `0` | Applied after `filter`. Follow `meta.nextOffset` to page |
+| `root` | string | optional | Absolute path of the git worktree to read, or of any directory in it. See [Git worktrees](/mcp/monorepos/#how-do-i-work-in-several-git-worktrees) |
 
 ### Response
 
@@ -180,10 +184,11 @@ An empty page gets a `hint` that distinguishes the three reasons it can be empty
 | Name | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `class` | string | optional | Class name. Provide `class`, `file`, or both |
-| `file` | string | optional | Path relative to the project root. An absolute path inside the root is accepted and relativized, and `meta.note` says so; one outside the root is rejected |
+| `file` | string | optional | Path relative to the root, or an absolute path. An absolute path in another worktree selects that worktree |
 | `depth` | integer 0 to 10 | `3` | Levels of nested control classes to expand. `0` means the same as `1` |
 | `includeMethods` | boolean | `true` | |
 | `format` | `"json"` \| `"outline"` | `"outline"` | Outline is the default because it is 3.6× smaller on the same tree. Pass `"json"` when something parses fields |
+| `root` | string | optional | Absolute path of the git worktree to read, or of any directory in it. See [Git worktrees](/mcp/monorepos/#how-do-i-work-in-several-git-worktrees) |
 
 `file` alone resolves to the file's default-exported page object, else its first root one. When the file declares several and none is preferred, the call fails with `ambiguous_class` and `path.ts#ClassName` candidates.
 
@@ -281,7 +286,7 @@ The tool has two modes. A tree call uses `file`, `component`, `depth`, `followCo
 
 | Name | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `file` | string | optional | Component file to root a tree at. The full project-relative path always wins; a bare file name is accepted only when exactly one scanned file ends with it. An unscanned path fails with `file_not_found` and suggestions; the project root itself, or an absolute path outside it, fails with `invalid_input` |
+| `file` | string | optional | Component file to root a tree at. The full project-relative path always wins; a bare file name is accepted only when exactly one scanned file ends with it. An unscanned path fails with `file_not_found` and suggestions; the project root itself, or an absolute path outside the repository, fails with `invalid_input` |
 | `component` | string | optional | Component name. The tree is rooted at that component's own declaration, so it answers even when nothing in the scan renders it. Combine with `file` when two files declare the same name |
 | `testId` | string | optional | Look up where a known ID is declared across the flat inventory instead of walking a tree |
 | `depth` | integer 0 to 10 | `4` | Levels of child components to expand. `0` means the same as `1` |
@@ -289,6 +294,7 @@ The tool has two modes. A tree call uses `file`, `component`, `depth`, `followCo
 | `attribute` | string | optional | Per-call override of the resolved test-ID attribute |
 | `assumeForwarded` | boolean | server default, otherwise `false` | Interpret component-prop occurrences as rendered for this lookup. Explicit `false` overrides `--assume-forwarded`; source evidence still says `reach: "component-prop"` |
 | `format` | `"json"` \| `"outline"` | `"outline"` | Outline is the default because it is 4.6× smaller on the same tree. Pass `"json"` when something parses fields. Tree mode only — lookup mode always returns JSON occurrences |
+| `root` | string | optional | Absolute path of the git worktree to read, or of any directory in it. See [Git worktrees](/mcp/monorepos/#how-do-i-work-in-several-git-worktrees) |
 
 With neither `file` nor `component`, the walk starts from the auto-detected app entry.
 
@@ -405,6 +411,7 @@ The same call with `followComponents: false` from the app entry shows the other 
 | `buckets` | array | none, or `["deadSelectors"]` when `class`/`file` is set | The lists to return. An explicit `[]` returns none of them, even when `class` or `file` is set. Wins over `includeUnused`, which is then echoed in `meta.ignored` |
 | `limit` | integer 1 to 200 | `50` | Per bucket. A coverage entry averages ~800 bytes, so even 200 is a large response; the ceiling exists so the schema cannot advertise a page nobody should ask for |
 | `offset` | integer ≥ 0 | `0` | Applied to every returned bucket. To page one list, prefer `query_coverage` |
+| `root` | string | optional | Absolute path of the git worktree to read, or of any directory in it. See [Git worktrees](/mcp/monorepos/#how-do-i-work-in-several-git-worktrees) |
 
 A call without `buckets` returns the totals and the scope, and no lists: under 2 KB instead of about 12 KB on this repository's example app, and 5 KB instead of 146 KB on an application with 4,924 files. Read the shape first, then request one bucket. A call with `class` or `file` also returns `deadSelectors`, the question such a call is usually made to ask. There, six buckets at `limit: 200` produced 527 KB before the server cap was applied. Your repository and client limits will differ.
 
@@ -515,7 +522,7 @@ Its render site is already in `occurrences[0].loc`; if the JSX were inside a bra
 
 ## `query_coverage`
 
-`query_coverage` pages one bucket of a report `map_coverage` has already built, addressed by the opaque `meta.coverageId` that call returned. Use it to walk a long list to its end without restating the original class, file, attribute, raw-locator, or forwarding scope, which the handle carries.
+`query_coverage` pages one bucket of a report `map_coverage` has already built, addressed by the opaque `meta.coverageId` that call returned. Use it to walk a long list to its end without restating the original worktree, class, file, attribute, raw-locator, or forwarding scope, which the handle carries.
 
 ### Parameters
 

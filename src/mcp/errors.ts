@@ -19,6 +19,23 @@ export type ToolErrorCode =
 	| "internal_error";
 
 /**
+ * Which directory an answer describes.
+ *
+ * On every answer, errors included. An agent that works in one worktree and
+ * reads about another sees nothing wrong in the shape of the answer, so the
+ * answer has to say it.
+ */
+export interface AnswerOrigin {
+	/** Absolute analysed root, posix. */
+	root: string;
+	branch?: string;
+	/** Set when there are others and the caller did not choose. */
+	otherCheckouts?: string;
+	/** Set when nothing is installed here, which hides what packages render. */
+	dependencies?: string;
+}
+
+/**
  * Recoverable, in-band tool failure. Carries a machine-readable code plus a
  * `hint` phrased so the calling agent can self-correct (e.g. "call
  * list_page_objects"). Never let these escape as JSON-RPC protocol errors.
@@ -28,6 +45,8 @@ export class ToolError extends Error {
 	readonly hint?: string;
 	readonly candidates?: string[];
 	readonly suggestions?: string[];
+	/** Which checkout the failed call was about. See {@link AnswerOrigin}. */
+	origin?: AnswerOrigin;
 
 	constructor(
 		code: ToolErrorCode,
@@ -40,6 +59,15 @@ export class ToolError extends Error {
 		this.hint = extras?.hint;
 		this.candidates = extras?.candidates;
 		this.suggestions = extras?.suggestions;
+	}
+
+	/** The same failure with more advice in front of its hint. */
+	withHint(first: string): ToolError {
+		return new ToolError(this.code, this.message, {
+			hint: this.hint ? `${first} ${this.hint}` : first,
+			candidates: this.candidates,
+			suggestions: this.suggestions,
+		});
 	}
 }
 

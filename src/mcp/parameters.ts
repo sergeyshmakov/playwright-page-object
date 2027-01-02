@@ -35,6 +35,11 @@ const MEANT_BY = new Map<string, readonly string[]>([
 	["maxdepth", ["depth"]],
 	["query", ["filter"]],
 	["search", ["filter"]],
+	["rootdir", ["root"]],
+	["projectroot", ["root"]],
+	["cwd", ["root"]],
+	["worktree", ["root"]],
+	["checkout", ["root"]],
 ]);
 
 /** Parameter names by tool, for naming the tool that does take one. */

@@ -48,8 +48,15 @@ export interface McpServerOptions {
  * Deliberately free of any `src/analysis` import: this runs on the CLI's startup
  * path, where pulling in ts-morph to stat four paths would be the slowest thing
  * the process does.
+ *
+ * `allowMissingSrcDirs` is for another checkout of the same repository. There a
+ * missing directory is not a typo: that branch may simply not have it yet, and
+ * the analysis reports it as `scope-dir-missing`.
  */
-export function validateServerOptions(options: McpServerOptions): string[] {
+export function validateServerOptions(
+	options: McpServerOptions,
+	{ allowMissingSrcDirs = false }: { allowMissingSrcDirs?: boolean } = {},
+): string[] {
 	const problems: string[] = [];
 	const root = path.resolve(options.projectRoot);
 
@@ -118,7 +125,7 @@ export function validateServerOptions(options: McpServerOptions): string[] {
 		// Existence is only meaningful for a plain path. The verdict comes from
 		// picomatch, so an extglob without a `*` in it — `src/@(App|Admin).tsx` — is
 		// not mistaken for a plain path and refused for not existing.
-		if (isGlobPattern(dir)) {
+		if (allowMissingSrcDirs || isGlobPattern(dir)) {
 			continue;
 		}
 		if (!exists(resolveAgainst(root, dir))) {
