@@ -127,6 +127,16 @@ function locate(directory: string): GitLocation | null {
 	}
 }
 
+/**
+ * Top of the repository that a directory itself belongs to, or `null`. Not
+ * the same question as which known checkout contains it: another repository may
+ * be cloned into a subdirectory.
+ */
+export function repositoryTop(directory: string): string | null {
+	const found = locate(canonical(directory));
+	return found && canonical(found.top);
+}
+
 function branchOf(gitDir: string): string | null {
 	const head = readTrimmed(path.join(gitDir, "HEAD"));
 	if (!head) {

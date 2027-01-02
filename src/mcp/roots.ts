@@ -8,6 +8,7 @@ import {
 	contains,
 	type Repository,
 	readRepository,
+	repositoryTop,
 } from "./checkouts";
 import { type AnswerOrigin, ToolError } from "./errors";
 import { type McpServerOptions, validateServerOptions } from "./options";
@@ -129,7 +130,7 @@ function namedCheckout(
 		);
 	}
 	const found = checkoutOf(repository.checkouts, wanted);
-	if (!found) {
+	if (!found || repositoryTop(wanted) !== found.root) {
 		throw new ToolError(
 			"invalid_input",
 			`"${root}" is not in a checkout of this repository.`,

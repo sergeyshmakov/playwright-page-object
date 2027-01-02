@@ -1,9 +1,10 @@
-import { rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../../mcp/errors";
 import { type RootTarget, resolveRoot } from "../../mcp/roots";
 import {
+	git,
 	makeWorktrees,
 	real,
 	type WorktreeFixture,
@@ -195,6 +196,22 @@ describe("resolveRoot", () => {
 				expect(error.candidates).toHaveLength(3);
 				expect(error.candidates).toContain(`${real(inner)} (inner)`);
 			}
+		});
+	});
+
+	it("does not take a repository inside the checkout for a part of it", async () => {
+		await withOwnWorktrees(({ main }) => {
+			const nested = path.join(main, "vendor", "other");
+			mkdirSync(nested, { recursive: true });
+			git(nested, "init", "-q");
+			const error = refusal(() =>
+				resolveRoot({ projectRoot: main }, { root: nested }),
+			);
+			expect(error.message).toContain("not in a checkout of this repository");
+			expect(
+				resolveRoot({ projectRoot: main }, { root: path.dirname(nested) })
+					.branch,
+			).toBe("main");
 		});
 	});
 
