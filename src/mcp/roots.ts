@@ -1,0 +1,207 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { foldPath, toPosix } from "../analysis/util/paths";
+import {
+	type Checkout,
+	canonical,
+	checkoutOf,
+	contains,
+	type Repository,
+	readRepository,
+} from "./checkouts";
+import { ToolError } from "./errors";
+import { type McpServerOptions, validateServerOptions } from "./options";
+import { isAbsoluteLike, nativePath } from "./target";
+
+/**
+ * Which checkout a call is about, and the server's options for it.
+ *
+ * The server is started for one directory. An agent that works in another
+ * worktree used to get answers about the directory of the server: the right
+ * shape, about another branch, with nothing that said so. So a call can name
+ * its checkout, and every answer says which one it describes.
+ *
+ * The checkout is never remembered between calls. One connection serves an
+ * agent together with its subagents, and a root set by one of them would
+ * silently move the others.
+ */
+
+export interface RootTarget {
+	/** The server's options, pointing into the chosen checkout. */
+	options: McpServerOptions;
+	/** Absolute analysed root, posix. */
+	root: string;
+	/** `null` when git does not know the directory. */
+	branch: string | null;
+	/** The caller chose it, with `root` or with an absolute `file`. */
+	chosen: boolean;
+	/** How many other checkouts the repository has. */
+	others: number;
+}
+
+/** As an error lists a checkout: what to pass, and how to recognise it. */
+function label(checkout: Checkout): string {
+	return checkout.branch
+		? `${checkout.root} (${checkout.branch})`
+		: checkout.root;
+}
+
+function namedCheckout(
+	repository: Repository | null,
+	ownRoot: string,
+	root: string,
+): Checkout | null {
+	const wanted = nativePath(root);
+	if (!isAbsoluteLike(wanted)) {
+		throw new ToolError(
+			"invalid_input",
+			`\`root\` must be an absolute path, and "${root}" is not one.`,
+			{
+				candidates: repository?.checkouts.map(label),
+				hint: "Pass the absolute path of the checkout you work in, or of any directory inside it.",
+			},
+		);
+	}
+	if (!repository) {
+		if (contains(canonical(ownRoot), canonical(wanted))) {
+			return null;
+		}
+		throw new ToolError(
+			"invalid_input",
+			`"${root}" is outside ${toPosix(ownRoot)}, and git does not know that directory, so it has no other checkouts.`,
+			{
+				hint: "Leave `root` out, or start a server with --project-root for the other directory.",
+			},
+		);
+	}
+	const found = checkoutOf(repository.checkouts, wanted);
+	if (!found) {
+		throw new ToolError(
+			"invalid_input",
+			`"${root}" is not in a checkout of this repository.`,
+			{
+				candidates: repository.checkouts.map(label),
+				hint: "Pass the path of one of these checkouts. Another repository needs its own server, started with --project-root.",
+			},
+		);
+	}
+	return found;
+}
+
+/**
+ * Moves an absolute flag value from one checkout to the other. A relative one
+ * is resolved against the root anyway, and a path outside the checkout means
+ * the same file for both.
+ */
+function moved(value: string, from: readonly string[], to: string): string {
+	const negated = value.startsWith("!");
+	const body = toPosix(negated ? value.slice(1) : value);
+	for (const base of from) {
+		if (foldPath(body).startsWith(`${foldPath(base)}/`)) {
+			return `${negated ? "!" : ""}${to}${body.slice(base.length)}`;
+		}
+	}
+	return value;
+}
+
+/** The server's options for another checkout of the same repository. */
+function optionsFor(
+	server: McpServerOptions,
+	own: Checkout,
+	target: Checkout,
+): McpServerOptions {
+	const ownRoot = canonical(server.projectRoot);
+	// Where in the repository this server looks: "" for its top, or the package
+	// that --project-root names.
+	const offset = ownRoot.slice(own.root.length);
+	const projectRoot = `${target.root}${offset}`;
+	if (!isDirectory(projectRoot)) {
+		throw new ToolError(
+			"invalid_input",
+			`The checkout ${label(target)} has no "${offset.slice(1)}", the directory that this server analyses.`,
+			{
+				hint: "That branch may not have the package. Leave `root` out to read the server's own checkout.",
+			},
+		);
+	}
+	// As written on the command line, and as the disk spells it.
+	const spelled = toPosix(path.resolve(server.projectRoot));
+	const from = [own.root, spelled.slice(0, spelled.length - offset.length)];
+	const move = (value: string | undefined) =>
+		value === undefined ? undefined : moved(value, from, target.root);
+	const options: McpServerOptions = {
+		...server,
+		projectRoot,
+		tsconfig: move(server.tsconfig),
+		playwrightConfig: move(server.playwrightConfig),
+		srcDirs: server.srcDirs?.map((dir) => moved(dir, from, target.root)),
+	};
+	const problems = validateServerOptions(options, {
+		allowMissingSrcDirs: true,
+	});
+	if (problems.length > 0) {
+		throw new ToolError(
+			"invalid_input",
+			`The flags of this server do not fit the checkout ${label(target)}: ${problems.join("; ")}`,
+			{
+				hint: "That branch differs from the one the server was set up for. Start a server with flags that fit it, or leave `root` out.",
+			},
+		);
+	}
+	return options;
+}
+
+function isDirectory(candidate: string): boolean {
+	try {
+		return fs.statSync(candidate).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Settles the checkout of one call.
+ *
+ * `root` names it. Without `root`, an absolute `file` does: a caller who pastes
+ * the path its editor shows has already said where it works. Otherwise it is
+ * the checkout the server was started in.
+ */
+export function resolveRoot(
+	server: McpServerOptions,
+	args: { root?: string; file?: string },
+): RootTarget {
+	const ownRoot = path.resolve(server.projectRoot);
+	const repository = readRepository(ownRoot);
+	const others = (repository?.checkouts.length ?? 1) - 1;
+	const named =
+		args.root === undefined
+			? undefined
+			: namedCheckout(repository, ownRoot, args.root);
+	const file = args.file === undefined ? "" : nativePath(args.file);
+	const ofFile =
+		repository && isAbsoluteLike(file)
+			? checkoutOf(repository.checkouts, file)
+			: undefined;
+	if (named && ofFile && named.root !== ofFile.root) {
+		throw new ToolError(
+			"invalid_input",
+			`\`root\` is the checkout ${label(named)}, and \`file\` lies in ${label(ofFile)}.`,
+			{ hint: "Pass `file` relative to the root, or leave `root` out." },
+		);
+	}
+	const target = named ?? ofFile ?? repository?.current;
+	const own = repository?.current;
+	return {
+		options:
+			own && target && target.root !== own.root
+				? optionsFor(server, own, target)
+				: server,
+		root:
+			own && target && target.root !== own.root
+				? `${target.root}${canonical(ownRoot).slice(own.root.length)}`
+				: toPosix(ownRoot),
+		branch: target?.branch ?? null,
+		chosen: args.root !== undefined || ofFile !== undefined,
+		others,
+	};
+}

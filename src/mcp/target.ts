@@ -17,6 +17,17 @@ import { foldFile } from "./present/paths";
  * engine itself produced.
  */
 
+/**
+ * A path as Git Bash on Windows prints it, `/c/repo`, in the spelling that the
+ * rest of the process understands. Agents copy it from their shell, and Node
+ * reads it as `C:\\c\\repo`.
+ */
+export function nativePath(value: string): string {
+	return process.platform === "win32"
+		? value.replace(/^\/([A-Za-z])(?=\/|$)/, "$1:")
+		: value;
+}
+
 /** Characters that make a value look like an absolute path on either OS. */
 export function isAbsoluteLike(value: string): boolean {
 	return path.isAbsolute(value) || /^[A-Za-z]:[\\/]/.test(value);

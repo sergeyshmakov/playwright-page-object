@@ -53,7 +53,7 @@ function exists(filePath: string): boolean {
  * The real spelling of a path, posix, so that two ways to write one directory
  * compare equal: a link, a short Windows name, a small drive letter.
  */
-function canonical(input: string): string {
+export function canonical(input: string): string {
 	try {
 		return toPosix(fs.realpathSync.native(input));
 	} catch {
@@ -62,7 +62,7 @@ function canonical(input: string): string {
 }
 
 /** Whether `inner` is `outer` or lies under it. Both canonical. */
-function contains(outer: string, inner: string): boolean {
+export function contains(outer: string, inner: string): boolean {
 	const base = foldPath(outer).replace(/\/+$/, "");
 	const candidate = foldPath(inner);
 	return candidate === base || candidate.startsWith(`${base}/`);
