@@ -9,7 +9,12 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { makeWorktrees, real, type WorktreeFixture } from "./helpers/gitRepo";
+import {
+	git,
+	makeWorktrees,
+	real,
+	type WorktreeFixture,
+} from "./helpers/gitRepo";
 import {
 	callTool,
 	closeAllClients,
@@ -146,6 +151,25 @@ describe("a server with several worktrees", () => {
 				expect(isError, branch).toBe(false);
 				expect(envelope.meta?.branch).toBe(branch);
 				expect(JSON.stringify(envelope.data)).toContain(`${branch}Button`);
+			}
+		});
+	});
+
+	it("names the branch of now when it pages an older report", async () => {
+		await withWorktrees(async ({ client, trees }) => {
+			const { envelope } = await callTool(client, "map_coverage", {
+				root: trees.outer,
+			});
+			git(trees.outer, "branch", "-m", "outer", "renamed");
+			try {
+				const page = await callTool(client, "query_coverage", {
+					coverageId: envelope.meta?.coverageId,
+					bucket: "matched",
+				});
+				expect(page.isError).toBe(false);
+				expect(page.envelope.meta?.branch).toBe("renamed");
+			} finally {
+				git(trees.outer, "branch", "-m", "renamed", "outer");
 			}
 		});
 	});

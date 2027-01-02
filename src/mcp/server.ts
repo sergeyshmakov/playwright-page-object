@@ -277,11 +277,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 			_meta: LARGE_RESULT,
 		},
 		safeHandler((args) => {
-			// The id knows its checkout, and holding it is a choice already made.
-			const issued = handles.targetOf(args.coverageId);
-			const target = issued
-				? { ...issued, chosen: true }
-				: resolveRoot(options, {});
+			// The id knows its checkout.
+			const target = resolveRoot(options, {
+				root: handles.rootOf(args.coverageId),
+			});
 			return at(target, (workspace, call) =>
 				handleQueryCoverage(workspace, args, handles, call),
 			);

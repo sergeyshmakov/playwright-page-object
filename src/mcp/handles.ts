@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import type { CoverageReport, Workspace } from "../analysis";
-import type { RootTarget } from "./roots";
 
 /**
  * Opaque handles for the MCP "Stateful Tools" pattern: a creation tool returns
@@ -72,8 +71,8 @@ interface HandleEntry {
 	 * for a report that can no longer be paged.
 	 */
 	workspace: WeakRef<Workspace>;
-	/** The checkout the report is about. `query_coverage` has no `root`. */
-	target?: RootTarget;
+	/** The root the report is about. `query_coverage` has no such argument. */
+	root?: string;
 	epoch: number;
 	/** Refreshed by every successful `resolve`, so the TTL measures idleness. */
 	lastUsedAt: number;
@@ -103,7 +102,7 @@ export class CoverageHandles {
 	create(
 		workspace: Workspace,
 		snapshot: CoverageSnapshot,
-		target?: RootTarget,
+		root?: string,
 	): string {
 		this.prune(workspace);
 		while (this.entries.size >= this.maxHandles) {
@@ -117,7 +116,7 @@ export class CoverageHandles {
 		this.entries.set(id, {
 			snapshot,
 			workspace: new WeakRef(workspace),
-			target,
+			root,
 			epoch: workspace.currentEpoch,
 			lastUsedAt: this.now(),
 		});
@@ -174,11 +173,14 @@ export class CoverageHandles {
 	}
 
 	/**
-	 * The checkout a handle was issued for, so that the call spending it can
-	 * open the same one. `undefined` for an id this store does not know.
+	 * The root a handle was issued for, so that the call spending it can open the
+	 * same one. `undefined` for an id this store does not know.
+	 *
+	 * The path alone. What else there is to say about a checkout, its branch for
+	 * one, can change without a file changing, and has to be read again.
 	 */
-	targetOf(id: string): RootTarget | undefined {
-		return this.entries.get(id)?.target;
+	rootOf(id: string): string | undefined {
+		return this.entries.get(id)?.root;
 	}
 
 	/** Test hook. */

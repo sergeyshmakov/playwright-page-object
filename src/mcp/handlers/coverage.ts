@@ -213,7 +213,7 @@ export function handleMapCoverage(
 	const coverageId = options.handles?.create(
 		workspace,
 		{ report, attributeSource, assumeForwarded, alsoIncluded, note },
-		options.target,
+		options.target?.root,
 	);
 
 	// Once, not inside `buildMeta`: that runs up to three times while the payload
