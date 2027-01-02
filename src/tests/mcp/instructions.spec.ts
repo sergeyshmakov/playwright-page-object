@@ -67,6 +67,19 @@ describe("server instructions", () => {
 		expect((await instructions()).length).toBeLessThanOrEqual(2_200);
 	});
 
+	/**
+	 * Descriptions and schemas together, as a client receives them. They had
+	 * grown to 16,600 characters, more than the answers of a typical session.
+	 * New text has to replace something or move to the docs.
+	 */
+	it("keeps the tool list within its budget", async () => {
+		const size = await withClient(async (client) => {
+			const { tools: listed } = await client.listTools();
+			return JSON.stringify(listed).length;
+		});
+		expect(size).toBeLessThanOrEqual(11_000);
+	});
+
 	/** Until a tool is loaded, some clients show a model only this much. */
 	it("says when to call, and names every tool, in the first paragraph", async () => {
 		const [first] = (await instructions()).split("\n\n");
