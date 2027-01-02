@@ -203,6 +203,10 @@ An ID in `uncoveredTestIds` has no matching page-object test-ID selector. It may
 
 Ids whose pattern matches everything are quarantined rather than counted, under `unanchored-testid-pattern`. Counted, a single `data-testid={someVariable}` would make every selector in the project look covered and empty the dead list entirely. Give those elements a literal prefix to make them matchable.
 
+## Why does an answer not match my files?
+
+Look at `meta.root` and `meta.branch`. If you work in a git worktree, the server may have read the checkout it was started in. Pass `root` with the absolute path of your worktree, or an absolute `file`. See [Git worktrees](/mcp/monorepos/#how-do-i-work-in-several-git-worktrees).
+
 ## Why did the server scan no files?
 
 `scope-empty` means no JSX or TSX file was in the analyzed scope, so no host-element test ID can be found and every selector will look unmatched. `get_testid_tree` reports the count in `meta.scanned`; `map_coverage` reports it as `data.scope.uiFilesScanned`.

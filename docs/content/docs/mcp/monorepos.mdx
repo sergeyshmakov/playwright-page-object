@@ -144,6 +144,24 @@ Often, yes - it is the simplest setup and it works up to the file limit. The tra
 
 A root-scoped server is a good default when packages share one attribute and one Playwright config. Split per app as soon as either diverges.
 
+## How do I work in several git worktrees?
+
+One server reads every worktree of its repository, wherever it lies on the disk. You do not need a server per worktree.
+
+- Pass `root`, the absolute path of the worktree or of any directory in it: `get_page_object_tree {"class": "CheckoutPage", "root": "/work/repo-feature"}`.
+- Or pass an absolute `file`. The worktree it lies in is the one that is read.
+- Without either, the answer is about the checkout the server was started in.
+
+Every answer, errors included, carries `meta.root` and `meta.branch`. Read them before you act on an answer: the same class on another branch has the same shape and other selectors. When the repository has more checkouts and the call did not choose one, `meta.otherCheckouts` says so.
+
+The server's flags move with the worktree. If `--project-root` names a package, the same package is read there. A `--src-dir` that the branch does not have yet is reported as `scope-dir-missing`, and a missing `--tsconfig` or `--playwright-config` is an error.
+
+Install the dependencies in a new worktree. Without them, components imported by package name show up as external modules, your own workspace packages included, and `meta.dependencies` says so.
+
+The server keeps two parsed checkouts in memory. The first call about a third one parses it again, which takes as long as the first call of a session.
+
+A `root` in another repository is refused. Start a second server for it.
+
 ## Which tsconfig does it use?
 
 Explicit `--tsconfig` wins. Failing that, **`<project-root>/tsconfig.json` is checked before anything near the specs** - only when the root has none does the server walk up from the Playwright `testDir` to find the nearest one.
