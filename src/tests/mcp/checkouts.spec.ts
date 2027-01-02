@@ -1,0 +1,128 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { checkoutOf, readRepository } from "../../mcp/checkouts";
+import { git, real, withRepository } from "./helpers/gitRepo";
+
+const FILES = { "app/src/App.tsx": "export const a = 1;\n" };
+
+// Git processes start slowly on a loaded machine.
+vi.setConfig({ testTimeout: 30_000 });
+
+describe("readRepository", () => {
+	it("finds worktrees inside the main checkout and beside it", async () => {
+		await withRepository(FILES, (base, main) => {
+			const inner = path.join(main, ".worktrees", "inner");
+			const outer = path.join(base, "elsewhere", "outer");
+			git(main, "worktree", "add", "-q", "-b", "feature/inner", inner);
+			git(main, "worktree", "add", "-q", "-b", "outer", outer);
+
+			const expected = [
+				{ root: real(main), branch: "main" },
+				{ root: real(inner), branch: "feature/inner" },
+				{ root: real(outer), branch: "outer" },
+			];
+			// The same list from every checkout, and from a directory inside one.
+			for (const [from, current] of [
+				[main, 0],
+				[path.join(main, "app", "src"), 0],
+				[inner, 1],
+				[path.join(outer, "app"), 2],
+			] as const) {
+				const repository = readRepository(from);
+				expect(repository?.current, from).toEqual(expected[current]);
+				expect(
+					[...(repository?.checkouts ?? [])].sort((a, b) =>
+						String(a.branch).localeCompare(String(b.branch)),
+					),
+				).toEqual(
+					[...expected].sort((a, b) => a.branch.localeCompare(b.branch)),
+				);
+			}
+		});
+	});
+
+	it("names the commit when no branch is checked out", async () => {
+		await withRepository(FILES, (_base, main) => {
+			const commit = git(main, "rev-parse", "HEAD");
+			git(main, "checkout", "-q", "--detach");
+			expect(readRepository(main)?.current.branch).toBe(commit.slice(0, 7));
+		});
+	});
+
+	it("leaves out a worktree whose directory is gone", async () => {
+		await withRepository(FILES, (base, main) => {
+			const gone = path.join(base, "gone");
+			git(main, "worktree", "add", "-q", "-b", "gone", gone);
+			rmSync(gone, { recursive: true, force: true });
+			expect(readRepository(main)?.checkouts).toHaveLength(1);
+		});
+	});
+
+	it("reads relative worktree links", async () => {
+		await withRepository(FILES, (base, main) => {
+			const linked = path.join(base, "linked");
+			git(main, "worktree", "add", "-q", "-b", "linked", linked);
+			// What `worktree.useRelativePaths` writes, for a git that lacks it.
+			const entry = path.join(main, ".git", "worktrees", "linked");
+			writeFileSync(
+				path.join(entry, "gitdir"),
+				`${path.relative(entry, path.join(linked, ".git"))}\n`,
+			);
+			// Git hides this file on Windows, and a hidden file cannot be overwritten.
+			rmSync(path.join(linked, ".git"));
+			writeFileSync(
+				path.join(linked, ".git"),
+				`gitdir: ${path.relative(linked, entry)}\n`,
+			);
+			expect(readRepository(linked)?.current.root).toBe(real(linked));
+			expect(readRepository(main)?.checkouts).toHaveLength(2);
+		});
+	});
+
+	it("lists the worktrees of a bare repository, which has no main checkout", async () => {
+		await withRepository(FILES, (base, main) => {
+			const bare = path.join(base, "bare.git");
+			git(base, "clone", "-q", "--bare", main, bare);
+			const tree = path.join(base, "tree");
+			git(bare, "worktree", "add", "-q", tree, "main");
+			expect(readRepository(tree)?.checkouts).toEqual([
+				{ root: real(tree), branch: "main" },
+			]);
+		});
+	});
+
+	it("takes a submodule for a repository of its own", async () => {
+		await withRepository(FILES, (base, main) => {
+			const host = path.join(base, "host");
+			mkdirSync(host);
+			git(host, "init", "-q");
+			git(host, "submodule", "--quiet", "add", main, "vendor");
+			const repository = readRepository(path.join(host, "vendor"));
+			expect(repository?.checkouts).toHaveLength(1);
+			expect(repository?.current.root).toBe(real(path.join(host, "vendor")));
+		});
+	});
+
+	it("is null where git knows nothing", () => {
+		expect(readRepository(path.parse(process.cwd()).root)).toBeNull();
+	});
+});
+
+describe("checkoutOf", () => {
+	it("prefers the deepest checkout, and accepts a path that does not exist", async () => {
+		await withRepository(FILES, (base, main) => {
+			const inner = path.join(main, ".worktrees", "inner");
+			git(main, "worktree", "add", "-q", "-b", "inner", inner);
+			const checkouts = readRepository(main)?.checkouts ?? [];
+			const at = (target: string) => checkoutOf(checkouts, target)?.branch;
+
+			expect(at(path.join(main, "app", "src", "App.tsx"))).toBe("main");
+			expect(at(path.join(inner, "app", "src", "App.tsx"))).toBe("inner");
+			expect(at(path.join(inner, "app", "New.tsx"))).toBe("inner");
+			expect(at(path.join(base, "other"))).toBeUndefined();
+			// A sibling that merely starts with the same letters.
+			expect(at(`${main}-copy`)).toBeUndefined();
+		});
+	});
+});
