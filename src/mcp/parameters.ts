@@ -22,17 +22,20 @@ import { nearestNames } from "../analysis";
  * Suggestions rather than accepted aliases. Two names for one parameter would
  * have to be described in every schema, and a caller corrects itself after one
  * clear error.
+ *
+ * A `Map`, because the key comes from the caller: a plain object answers
+ * `constructor` with something it inherited.
  */
-const MEANT_BY: Record<string, readonly string[]> = {
-	classname: ["class"],
-	name: ["class", "component", "filter"],
-	id: ["testId"],
-	filepath: ["file"],
-	path: ["file"],
-	maxdepth: ["depth"],
-	query: ["filter"],
-	search: ["filter"],
-};
+const MEANT_BY = new Map<string, readonly string[]>([
+	["classname", ["class"]],
+	["name", ["class", "component", "filter"]],
+	["id", ["testId"]],
+	["filepath", ["file"]],
+	["path", ["file"]],
+	["maxdepth", ["depth"]],
+	["query", ["filter"]],
+	["search", ["filter"]],
+]);
 
 /** Parameter names by tool, for naming the tool that does take one. */
 const parametersOf = new Map<string, readonly string[]>();
@@ -44,7 +47,7 @@ function unknownParameter(
 ): string {
 	const subject = `Unknown parameter \`${sent}\`.`;
 	const meant =
-		MEANT_BY[sent.toLowerCase()]?.find((name) => own.includes(name)) ??
+		MEANT_BY.get(sent.toLowerCase())?.find((name) => own.includes(name)) ??
 		nearestNames(sent, own, 1)[0];
 	if (meant) {
 		return `${subject} Did you mean \`${meant}\`?`;

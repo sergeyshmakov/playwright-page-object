@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { getPageObjectTreeInput } from "../../mcp/schemas";
 import {
 	callTool,
 	closeAllClients,
@@ -61,6 +62,22 @@ describe("unknown parameters", () => {
 			"This tool takes: class, file, depth, includeMethods, format.",
 		);
 	});
+
+	/**
+	 * Names every object inherits, so a plain lookup finds something for them.
+	 * Asked of the schema itself, because a client drops `__proto__` on the way.
+	 */
+	it.each(["constructor", "__proto__", "hasOwnProperty"])(
+		"refuses `%s` like any other unknown name",
+		(sent) => {
+			const { error } = getPageObjectTreeInput.safeParse(
+				JSON.parse(`{"class":"CheckoutPage","${sent}":"x"}`),
+			);
+			expect(error?.issues[0]?.message).toContain(
+				`Unknown parameter \`${sent}\`.`,
+			);
+		},
+	);
 
 	it("says so in the schema as well", async () => {
 		const { client } = await connect(exampleRoot);
