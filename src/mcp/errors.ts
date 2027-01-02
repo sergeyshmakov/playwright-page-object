@@ -31,6 +31,8 @@ export interface AnswerOrigin {
 	branch?: string;
 	/** Set when there are others and the caller did not choose. */
 	otherCheckouts?: string;
+	/** Set when nothing is installed here, which hides what packages render. */
+	dependencies?: string;
 }
 
 /**

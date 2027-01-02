@@ -41,6 +41,32 @@ export interface RootTarget {
 	offset: string;
 }
 
+/**
+ * Whether a checkout declares packages and has none installed.
+ *
+ * A new worktree starts like that. Everything imported through a package name,
+ * the repository's own packages included, then ends at an "external module", as
+ * it does for a real third-party package, and nothing tells the two apart.
+ */
+function lacksDependencies(root: string): boolean {
+	let declared = false;
+	let current = root;
+	for (;;) {
+		const has = (name: string) => fs.existsSync(path.join(current, name));
+		if (has("node_modules") || has(".pnp.cjs")) {
+			return false;
+		}
+		declared ||= has("package.json");
+		const parent = path.dirname(current);
+		// The repository is the boundary: an unrelated install above it, or the
+		// main checkout around a worktree, is not this checkout's.
+		if (has(".git") || parent === current) {
+			return declared;
+		}
+		current = parent;
+	}
+}
+
 /** What an answer about this checkout says of itself. */
 export function originFields(target: RootTarget): AnswerOrigin {
 	const { root, branch, chosen, others } = target;
@@ -56,6 +82,12 @@ export function originFields(target: RootTarget): AnswerOrigin {
 		...(others.length > 0 && !chosen
 			? {
 					otherCheckouts: `${others.length} other ${exist}. If you work in one, pass root: an absolute path inside it.`,
+				}
+			: {}),
+		...(lacksDependencies(root)
+			? {
+					dependencies:
+						"No dependencies are installed in this checkout, so components imported by package name, its own packages included, show up as external modules. Run the install there to see into them.",
 				}
 			: {}),
 	};

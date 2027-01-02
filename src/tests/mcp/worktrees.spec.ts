@@ -237,6 +237,24 @@ describe("a server with several worktrees", () => {
 		},
 	);
 
+	it("says when nothing is installed in the checkout", async () => {
+		await withWorktrees(async ({ client, main, trees }) => {
+			// The main checkout around `inner` has an install. It is not inner's.
+			writeFile(main, "package.json", "{}");
+			writeFile(main, "node_modules/.package-lock.json", "{}");
+			writeFile(trees.inner, "package.json", "{}");
+			const noteOf = async (root: string) =>
+				(await callTool(client, "list_page_objects", { root })).envelope.meta
+					?.dependencies;
+			expect(await noteOf(trees.inner)).toContain("No dependencies");
+			expect(await noteOf(main)).toBeUndefined();
+			expect(await noteOf(trees.outer), "declares no packages").toBeUndefined();
+
+			writeFile(trees.inner, "node_modules/.package-lock.json", "{}");
+			expect(await noteOf(trees.inner)).toBeUndefined();
+		});
+	});
+
 	it("refuses a foreign directory and lists what it can read", async () => {
 		await withWorktrees(async ({ client, main, trees }) => {
 			const { envelope } = await callTool(client, "list_page_objects", {
