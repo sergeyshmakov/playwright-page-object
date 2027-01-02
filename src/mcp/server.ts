@@ -90,6 +90,8 @@ const INSTRUCTIONS = `Read-only static analysis of Playwright page objects (play
 
 Indexed are classes with a selector decorator (@Selector, @ListSelector, @RootSelector, @ListRootSelector, @SelectorBy*, @RootSelectorBy*), classes that extend PageObject, ListPageObject or RootPageObject, and classes bound in createFixtures. A control known only as a decorator's factory argument is left out of list_page_objects, but get_page_object_tree shows it. An empty list means that nothing in scope uses this library, not that the repository has no page objects: report that, and do not invent one. get_testid_tree reads JSX/TSX and needs none of this. For a suite built on raw locators, pass includeRawLocators: true to map_coverage.
 
+One server reads every git worktree of its repository. If you work in another checkout than the server, pass root, an absolute path inside yours. Every answer, errors included, names the root and branch it describes.
+
 Answers reflect the files on disk at the moment of the call. Only the server's own flags, such as --src-dir, need a restart.
 
 Both tree tools default to format:"${FORMAT_DEFAULT}"; the other one is format:"${FORMAT_ALTERNATIVE}". Outline is for reading, json for a program that parses fields. Members are plain properties, so the tree is the call chain: \`checkoutPage.CartItems.first().RemoveButton\`. A member marked unknown or dynamic was not resolved: read its source, never guess.

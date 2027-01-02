@@ -80,6 +80,26 @@ describe("server instructions", () => {
 		expect(size).toBeLessThanOrEqual(11_000);
 	});
 
+	/** An agent that is not told so reads about another branch and cannot see it. */
+	it("says how to read another worktree, on every tool that can", async () => {
+		const text = await instructions();
+		expect(text).toContain("every git worktree of its repository");
+		expect(text).toContain("pass root");
+		const withRoot = await withClient(async (client) => {
+			const { tools: listed } = await client.listTools();
+			return listed
+				.filter((tool) => tool.inputSchema.properties?.root !== undefined)
+				.map((tool) => tool.name)
+				.sort();
+		});
+		expect(withRoot).toEqual([
+			"get_page_object_tree",
+			"get_testid_tree",
+			"list_page_objects",
+			"map_coverage",
+		]);
+	});
+
 	/** Until a tool is loaded, some clients show a model only this much. */
 	it("says when to call, and names every tool, in the first paragraph", async () => {
 		const [first] = (await instructions()).split("\n\n");
