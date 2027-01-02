@@ -142,20 +142,21 @@ function namedCheckout(
 	return found;
 }
 
+/** A directory of this server, and the same one in another checkout. */
+type Move = readonly [from: string, to: string];
+
 /**
  * Moves an absolute flag value from one checkout to the other. A relative one
  * is resolved against the root anyway, and a path outside the checkout means
  * the same file for both.
  */
-function moved(value: string, from: readonly string[], to: string): string {
+function moved(value: string, moves: readonly Move[]): string {
 	const negated = value.startsWith("!");
-	const body = toPosix(negated ? value.slice(1) : value);
-	for (const base of from) {
-		if (foldPath(body).startsWith(`${foldPath(base)}/`)) {
-			return `${negated ? "!" : ""}${to}${body.slice(base.length)}`;
-		}
-	}
-	return value;
+	const body = toPosix(negated ? value.slice(1) : value).replace(/\/+$/, "");
+	const move = moves.find(([from]) => contains(from, body));
+	return move
+		? `${negated ? "!" : ""}${move[1]}${body.slice(move[0].length)}`
+		: value;
 }
 
 /** The server's options for another checkout of the same repository. */
@@ -178,17 +179,23 @@ function optionsFor(
 			},
 		);
 	}
-	// As written on the command line, and as the disk spells it.
+	// A flag may spell the directory as the disk does, or as the command line
+	// did, which can differ: a link, a short Windows name. Of the second, only
+	// the root itself is known for certain, and its top when the ends agree.
 	const spelled = toPosix(path.resolve(server.projectRoot));
-	const from = [own.root, spelled.slice(0, spelled.length - offset.length)];
+	const moves: Move[] = [[spelled, projectRoot]];
+	if (offset !== "" && foldPath(spelled).endsWith(foldPath(offset))) {
+		moves.push([spelled.slice(0, -offset.length), target.root]);
+	}
+	moves.push([own.root, target.root]);
 	const move = (value: string | undefined) =>
-		value === undefined ? undefined : moved(value, from, target.root);
+		value === undefined ? undefined : moved(value, moves);
 	const options: McpServerOptions = {
 		...server,
 		projectRoot,
 		tsconfig: move(server.tsconfig),
 		playwrightConfig: move(server.playwrightConfig),
-		srcDirs: server.srcDirs?.map((dir) => moved(dir, from, target.root)),
+		srcDirs: server.srcDirs?.map((dir) => moved(dir, moves)),
 	};
 	const problems = validateServerOptions(options, {
 		allowMissingSrcDirs: true,

@@ -123,6 +123,18 @@ describe("resolveRoot", () => {
 		});
 	});
 
+	it("moves a flag that names the checkout itself", async () => {
+		await withWorktrees(({ main, outer }) => {
+			for (const spelled of [main, real(main), `${real(main)}/`]) {
+				const { options } = resolveRoot(
+					{ projectRoot: main, srcDirs: [spelled] },
+					{ root: outer },
+				);
+				expect(real(options.srcDirs?.[0] ?? ""), spelled).toBe(real(outer));
+			}
+		});
+	});
+
 	it("accepts a source directory that the other branch lacks, but no missing config", async () => {
 		await withOwnWorktrees(({ main, outer }) => {
 			expect(
