@@ -11,7 +11,12 @@ import {
 	type TextResult,
 	toToolError,
 } from "./respond";
-import { originFields, type RootTarget, resolveRoot } from "./roots";
+import {
+	foundElsewhere,
+	originFields,
+	type RootTarget,
+	resolveRoot,
+} from "./roots";
 import {
 	getPageObjectTreeInput,
 	getTestIdTreeInput,
@@ -187,9 +192,20 @@ export function createMcpServer(options: McpServerOptions): McpServer {
 	) =>
 		safeHandler((args: Args) => {
 			const target = resolveRoot(options, args);
-			return at(target, (workspace, call) =>
-				handler(workspace, args, { ...call, target }),
-			);
+			return at(target, (workspace, call) => {
+				try {
+					return handler(workspace, args, { ...call, target });
+				} catch (thrown) {
+					const error = toToolError(thrown);
+					const place =
+						error.code === "file_not_found" && args.file
+							? foundElsewhere(target, args.file)
+							: undefined;
+					// First, because it answers the question the other advice only
+					// circles: the path is right, and the checkout is not.
+					throw place ? error.withHint(place) : error;
+				}
+			});
 		});
 
 	server.registerTool(

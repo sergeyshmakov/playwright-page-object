@@ -215,6 +215,28 @@ describe("a server with several worktrees", () => {
 		});
 	});
 
+	it.each([
+		["get_page_object_tree", "e2e/OnlyOuter.ts"],
+		["get_testid_tree", "src/OnlyOuter.tsx"],
+		["map_coverage", "e2e/OnlyOuter.ts"],
+	])(
+		"%s names the checkout that has a file this one lacks",
+		async (tool, file) => {
+			await withWorktrees(async ({ client, trees }) => {
+				writeFile(trees.outer, file, pageObject("only"));
+				const { envelope } = await callTool(client, tool, { file });
+				expect(envelope.error?.code).toBe("file_not_found");
+				expect(envelope.error?.hint).toMatch(/^The file exists in another/);
+				expect(envelope.error?.hint).toContain(`${real(trees.outer)} (outer)`);
+
+				const nowhere = await callTool(client, tool, {
+					file: "e2e/Nowhere.ts",
+				});
+				expect(nowhere.envelope.error?.hint).not.toContain("another checkout");
+			});
+		},
+	);
+
 	it("refuses a foreign directory and lists what it can read", async () => {
 		await withWorktrees(async ({ client, main, trees }) => {
 			const { envelope } = await callTool(client, "list_page_objects", {

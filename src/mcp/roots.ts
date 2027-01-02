@@ -35,15 +35,17 @@ export interface RootTarget {
 	branch: string | null;
 	/** The caller chose it, with `root` or with an absolute `file`. */
 	chosen: boolean;
-	/** How many other checkouts the repository has. */
-	others: number;
+	/** The other checkouts of the repository. */
+	others: readonly Checkout[];
+	/** Where the analysed root lies in a checkout: "" for its top, or "/app". */
+	offset: string;
 }
 
 /** What an answer about this checkout says of itself. */
 export function originFields(target: RootTarget): AnswerOrigin {
 	const { root, branch, chosen, others } = target;
 	const exist =
-		others === 1
+		others.length === 1
 			? "checkout of this repository exists"
 			: "checkouts of this repository exist";
 	return {
@@ -51,9 +53,9 @@ export function originFields(target: RootTarget): AnswerOrigin {
 		...(branch ? { branch } : {}),
 		// Each time, not once per session: a subagent shares the connection and
 		// has not seen what was said before it started.
-		...(others > 0 && !chosen
+		...(others.length > 0 && !chosen
 			? {
-					otherCheckouts: `${others} other ${exist}. If you work in one, pass root: an absolute path inside it.`,
+					otherCheckouts: `${others.length} other ${exist}. If you work in one, pass root: an absolute path inside it.`,
 				}
 			: {}),
 	};
@@ -192,7 +194,6 @@ export function resolveRoot(
 ): RootTarget {
 	const ownRoot = path.resolve(server.projectRoot);
 	const repository = readRepository(ownRoot);
-	const others = (repository?.checkouts.length ?? 1) - 1;
 	const named =
 		args.root === undefined
 			? undefined
@@ -211,6 +212,7 @@ export function resolveRoot(
 	}
 	const target = named ?? ofFile ?? repository?.current;
 	const own = repository?.current;
+	const offset = own ? canonical(ownRoot).slice(own.root.length) : "";
 	return {
 		options:
 			own && target && target.root !== own.root
@@ -218,10 +220,41 @@ export function resolveRoot(
 				: server,
 		root:
 			own && target && target.root !== own.root
-				? `${target.root}${canonical(ownRoot).slice(own.root.length)}`
+				? `${target.root}${offset}`
 				: toPosix(ownRoot),
 		branch: target?.branch ?? null,
 		chosen: args.root !== undefined || ofFile !== undefined,
-		others,
+		others: (repository?.checkouts ?? []).filter(
+			(checkout) => checkout.root !== target?.root,
+		),
+		offset,
 	};
+}
+
+/** Enough to choose from; a file usually exists everywhere or in one place. */
+const MAX_ELSEWHERE = 3;
+
+/**
+ * What to add to a "no such file" error when another checkout has the file, or
+ * `undefined` when none does.
+ */
+export function foundElsewhere(
+	target: RootTarget,
+	file: string,
+): string | undefined {
+	if (isAbsoluteLike(nativePath(file))) {
+		return undefined;
+	}
+	const places = target.others.filter((checkout) =>
+		fs.existsSync(path.join(`${checkout.root}${target.offset}`, file)),
+	);
+	if (places.length === 0) {
+		return undefined;
+	}
+	const shown = places.slice(0, MAX_ELSEWHERE).map(label).join(", ");
+	const more =
+		places.length > MAX_ELSEWHERE
+			? ` and ${places.length - MAX_ELSEWHERE} more`
+			: "";
+	return `The file exists in another checkout: ${shown}${more}. Pass that path as root to read it there.`;
 }

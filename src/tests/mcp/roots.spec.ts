@@ -57,11 +57,10 @@ describe("resolveRoot", () => {
 			for (const args of [{}, { file: "app/src/App.tsx" }]) {
 				const target = resolveRoot(server, args);
 				expect(target.options).toBe(server);
-				expect(target).toMatchObject({
-					branch: "main",
-					chosen: false,
-					others: 2,
-				});
+				expect(target).toMatchObject({ branch: "main", chosen: false });
+				expect(target.others.map((checkout) => checkout.branch).sort()).toEqual(
+					["inner", "outer"],
+				);
 			}
 		});
 	});
@@ -187,7 +186,7 @@ describe("resolveRoot", () => {
 			const server = { projectRoot: main };
 			expect(resolveRoot(server, {})).toMatchObject({
 				branch: null,
-				others: 0,
+				others: [],
 			});
 			expect(resolveRoot(server, { root: main }).options).toBe(server);
 			expect(

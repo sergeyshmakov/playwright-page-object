@@ -58,6 +58,15 @@ export class ToolError extends Error {
 		this.candidates = extras?.candidates;
 		this.suggestions = extras?.suggestions;
 	}
+
+	/** The same failure with more advice in front of its hint. */
+	withHint(first: string): ToolError {
+		return new ToolError(this.code, this.message, {
+			hint: this.hint ? `${first} ${this.hint}` : first,
+			candidates: this.candidates,
+			suggestions: this.suggestions,
+		});
+	}
 }
 
 /**
