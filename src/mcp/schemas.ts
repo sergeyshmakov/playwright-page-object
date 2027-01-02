@@ -72,7 +72,7 @@ export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 		.string()
 		.optional()
 		.describe(
-			"Path relative to the root, or absolute. With class, it settles an ambiguous name. Alone, it selects the default-exported page object of the file, else the first root one.",
+			"Path relative to the root or absolute. With class, it settles an ambiguous name. Alone, it picks the default-exported page object, else the first root one, else the error lists them.",
 		),
 	depth: depthInput("nested control classes", 3),
 	includeMethods: z.boolean().default(true),
