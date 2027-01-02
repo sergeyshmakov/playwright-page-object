@@ -52,7 +52,8 @@ export interface RootTarget {
  * it does for a real third-party package, and nothing tells the two apart.
  */
 function lacksDependencies(root: string): boolean {
-	let declared = false;
+	const declaredHere = fs.existsSync(path.join(root, "package.json"));
+	let declared = declaredHere;
 	let current = root;
 	for (;;) {
 		const has = (name: string) => fs.existsSync(path.join(current, name));
@@ -63,8 +64,13 @@ function lacksDependencies(root: string): boolean {
 		const parent = path.dirname(current);
 		// The repository is the boundary: an unrelated install above it, or the
 		// main checkout around a worktree, is not this checkout's.
-		if (has(".git") || parent === current) {
+		if (has(".git")) {
 			return declared;
+		}
+		// Outside git nothing says where the project ends, and a stray package.json
+		// further up, in a home directory for one, is no sign of a missing install.
+		if (parent === current) {
+			return declaredHere;
 		}
 		current = parent;
 	}

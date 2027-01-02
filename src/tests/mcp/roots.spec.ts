@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToolError } from "../../mcp/errors";
-import { type RootTarget, resolveRoot } from "../../mcp/roots";
+import { originFields, type RootTarget, resolveRoot } from "../../mcp/roots";
 import {
 	git,
 	makeWorktrees,
@@ -251,6 +251,18 @@ describe("resolveRoot", () => {
 				refusal(() => resolveRoot(server, { root: path.dirname(main) }))
 					.message,
 			).toContain("git does not know");
+		});
+	});
+
+	it("does not take a package.json above the project for its own", async () => {
+		await withRepository(FILES, (base, main) => {
+			rmSync(path.join(main, ".git"), { recursive: true, force: true });
+			writeFileSync(path.join(base, "package.json"), "{}");
+			const note = () =>
+				originFields(resolveRoot({ projectRoot: main }, {})).dependencies;
+			expect(note()).toBeUndefined();
+			writeFileSync(path.join(main, "package.json"), "{}");
+			expect(note()).toContain("No dependencies");
 		});
 	});
 
