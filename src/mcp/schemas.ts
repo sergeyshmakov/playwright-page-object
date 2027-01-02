@@ -7,8 +7,8 @@ import { toolInput } from "./parameters";
  * validated in handlers where they can produce actionable hints instead.
  */
 
-const FORMAT_TEXT =
-	'"outline" is an indented text tree, cheap to read. "json" has every field, for a program to parse.';
+const FORMAT_DEFAULT = "outline";
+const FORMAT_TEXT = `"outline" is an indented text tree, cheap to read. "json" has every field, for a program to parse. "${FORMAT_DEFAULT}" by default.`;
 
 const MAX_DEPTH = 10;
 
@@ -72,7 +72,10 @@ export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 	// and it measured 3.6x smaller on the same query - a default that contradicts
 	// its own advice just taxes whoever skims. Pass "json" for the complete,
 	// machine-parseable form.
-	format: z.enum(["json", "outline"]).default("outline").describe(FORMAT_TEXT),
+	format: z
+		.enum(["json", "outline"])
+		.default(FORMAT_DEFAULT)
+		.describe(FORMAT_TEXT),
 });
 
 export const getTestIdTreeInput = toolInput("get_testid_tree", {
@@ -111,7 +114,7 @@ export const getTestIdTreeInput = toolInput("get_testid_tree", {
 	// tree, and it is what this tool's description tells you to read with.
 	format: z
 		.enum(["json", "outline"])
-		.default("outline")
+		.default(FORMAT_DEFAULT)
 		.describe(`${FORMAT_TEXT} A testId lookup always answers in JSON.`),
 });
 

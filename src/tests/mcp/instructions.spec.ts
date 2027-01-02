@@ -232,6 +232,39 @@ describe("server instructions", () => {
 		expect(coverage).toContain('forwarding: "assumed"');
 	});
 
+	/**
+	 * What a shorter text must not lose: the limits of an answer. Without them an
+	 * agent writes a helper that a base class already has, takes a tree without
+	 * its child components for a complete one, or deletes a working selector.
+	 */
+	it("keeps the limits of an answer in the tool texts", async () => {
+		const descriptions = await tools();
+		expect(descriptions.get("get_page_object_tree")).toContain(
+			"by the class or by its base classes in the project",
+		);
+		expect(descriptions.get("get_testid_tree")).toContain(
+			"unless followComponents is false",
+		);
+		expect(descriptions.get("map_coverage")).toContain("scopeIncomplete");
+	});
+
+	/** In words, because some clients show a model only the type. */
+	it("states the default format of both tree tools", async () => {
+		const formats = await withClient(async (client) => {
+			const { tools: listed } = await client.listTools();
+			return listed.flatMap((tool) => {
+				const format = tool.inputSchema.properties?.format as
+					| { description?: string; default?: string }
+					| undefined;
+				return format ? [format] : [];
+			});
+		});
+		expect(formats).toHaveLength(2);
+		for (const format of formats) {
+			expect(format.description).toContain(`"${format.default}" by default`);
+		}
+	});
+
 	it("quotes limits from the schemas rather than restating them", async () => {
 		const text = await instructions();
 		// The paging walk it describes has to be the one the schema allows.
