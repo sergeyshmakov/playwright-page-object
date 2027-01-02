@@ -7,6 +7,33 @@ import { toolInput } from "./parameters";
  * validated in handlers where they can produce actionable hints instead.
  */
 
+const MAX_DEPTH = 10;
+
+/**
+ * How deep a tree tool expands.
+ *
+ * The range and the default are in the text as well as in the schema, because
+ * some clients show a model only `depth?: number`. `0` is accepted for the same
+ * reason: it is the natural way to ask for the root alone, callers sent it, and
+ * refusing it cost them a second call that changed nothing but the digit. The
+ * handlers read it through {@link treeDepth}.
+ */
+const depthInput = (what: string, byDefault: number) =>
+	z
+		.number()
+		.int()
+		.min(0)
+		.max(MAX_DEPTH)
+		.default(byDefault)
+		.describe(
+			`How many levels of ${what} to expand: 0 to ${MAX_DEPTH}, ${byDefault} by default. 0 means the same as 1.`,
+		);
+
+/** The depth the engine walks for a `depth` argument; its lowest is 1. */
+export function treeDepth(depth: number): number {
+	return Math.max(1, depth);
+}
+
 export const listPageObjectsInput = toolInput("list_page_objects", {
 	filter: z
 		.string()
@@ -36,13 +63,7 @@ export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 		.describe(
 			"Path to the file, relative to the project root. An absolute path inside the project root is accepted and relativized (meta.note says so); one outside it is rejected. Use with class when a name is ambiguous; alone it resolves to the file's default-exported (else first root) page object, and errors with candidates when neither applies.",
 		),
-	depth: z
-		.number()
-		.int()
-		.min(1)
-		.max(10)
-		.default(3)
-		.describe("How many levels of nested control classes to expand."),
+	depth: depthInput("nested control classes", 3),
 	includeMethods: z.boolean().default(true),
 	// Outline by default because the descriptions tell every caller to prefer it
 	// and it measured 3.6x smaller on the same query - a default that contradicts
@@ -73,7 +94,7 @@ export const getTestIdTreeInput = toolInput("get_testid_tree", {
 		.describe(
 			"Look up where this test id is rendered instead of walking a component tree.",
 		),
-	depth: z.number().int().min(1).max(10).default(4),
+	depth: depthInput("child components", 4),
 	followComponents: z
 		.boolean()
 		.default(true)

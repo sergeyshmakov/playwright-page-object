@@ -19,7 +19,7 @@ import {
 import { lookupHint, missingComponent } from "../present/hints";
 import { isScannedFile } from "../present/paths";
 import { ok } from "../respond";
-import type { getTestIdTreeInput } from "../schemas";
+import { type getTestIdTreeInput, treeDepth } from "../schemas";
 import { resolveEntryFile } from "../target";
 import {
 	configFileOf,
@@ -42,7 +42,7 @@ export function handleGetTestIdTree(
 	// faked as `depth: 1`. That collapse reported every component boundary as
 	// `depth-limit-reached` and set `truncated`, telling callers a budget had run
 	// out when they had simply asked for one level.
-	const depth = args.depth;
+	const depth = treeDepth(args.depth);
 	const followComponents = args.followComponents;
 	const assumeForwarded =
 		args.assumeForwarded ?? options.assumeForwarded ?? false;
