@@ -99,7 +99,7 @@ function testIdLabel(value: TestIdValue): string {
  * is ever *removed* from the analysis: a hole is summarised with its reason and
  * count intact, never dropped.
  *
- * Measured on one production page component (`GuestsPage.tsx`, 375 lines,
+ * Measured on one large page component (375 lines,
  * 59,173 B): a component's internals rendered eight times over accounted for
  * 7,474 B, and nodes carrying neither an id nor a hole for 10,245 B.
  */
@@ -221,7 +221,7 @@ function renderUiNode(
 	}
 	if (node.unresolved) {
 		// The expression, where the reason names one: "local render function" says
-		// what kind of hole it is, `getCheckinIcon()` says which one to go and read.
+		// what kind of hole it is, `getStatusIcon()` says which one to go and read.
 		flags.push(
 			node.unresolved.raw
 				? `${unresolvedLabel(node.unresolved.reason)} ${node.unresolved.raw}`

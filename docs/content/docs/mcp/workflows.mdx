@@ -26,15 +26,15 @@ Start by checking the metadata that validates the analysis environment. The firs
 
 `attributeSource: "default"` is correct for repositories that use `data-testid`, and wrong for any that migrated to another attribute. If the attribute is wrong, the server usually adds an `attribute-mismatch` warning naming the attribute your sources use. That diagnosis is only meaningful when the relevant scan count confirms that the server can see the source.
 
-The first call of a session also builds the workspace. In one internal 4,924-file application, that took about 2.3 seconds and roughly 600 MB; later calls measured 65–350 ms. Your repository and machine will differ. If your client has a short tool timeout, the first call is the likeliest to hit it.
+The first call of a session also builds the workspace. On an application with 4,924 files, that took about 2.3 seconds and roughly 600 MB; later calls measured 65–350 ms. Your repository and machine will differ. If your client has a short tool timeout, the first call is the likeliest to hit it.
 
 ## How do I write a test for a screen I have not tested?
 
 Use three tool calls before the final test-writing step:
 
-1. **`list_page_objects {"filter": "guest"}`**: find what already exists. The filter is a case-insensitive substring of the class name or file path. Start with the index instead of rediscovering page objects through a broad file search.
-2. **`get_page_object_tree {"class": "GuestsPageObject"}`**: read the selector tree of the class you picked. Members are plain properties, so the tree is the call chain.
-3. **`get_testid_tree {"component": "GuestsList"}`**: use this only if you need a test-ID selector the page object does not expose yet.
+1. **`list_page_objects {"filter": "team"}`**: find what already exists. The filter is a case-insensitive substring of the class name or file path. Start with the index instead of rediscovering page objects through a broad file search.
+2. **`get_page_object_tree {"class": "TeamPage"}`**: read the selector tree of the class you picked. Members are plain properties, so the tree is the call chain.
+3. **`get_testid_tree {"component": "MembersList"}`**: use this only if you need a test-ID selector the page object does not expose yet.
 4. Write the test.
 
 Step 2 returns the chain; `meta.apiHints` in the same response returns the syntax for walking it. That combination is the point of the tool:
@@ -85,13 +85,13 @@ Triage each entry by its `nearestTestIds`, and in this order:
 - **Non-empty** — this is the actionable case. An ID one edit away from the new spelling is exactly what a rename leaves behind. Update the selector.
 - **Empty, and the entry carries `scopeIncomplete: true`**: the ID may be rendered inside a module the scan cannot see. Do not delete it. If `meta.hint` names a `--project-root`, restart there. Otherwise inspect the external modules named in the warning; installed or unresolved sources may not be reachable by widening the scan.
 
-That ordering comes from one internal measurement: six of eight selectors that looked dead had an empty suggestion list, while three of five genuinely dead selectors had a near match. Treat these counts as an example of why the signal matters, not as expected rates for another repository.
+That ordering comes from a measurement on a real suite: six of eight selectors that looked dead had an empty suggestion list, while three of five genuinely dead selectors had a near match. Treat these counts as an example of why the signal matters, not as expected rates for another repository.
 
 ## How do I audit a whole suite?
 
 Summary first, then one list at a time:
 
-1. **`map_coverage {"buckets": []}`** — totals and scope only, a small fraction of the full report (1.4 KB against 15 KB on the example app; 5 KB against 146 KB on a 4,924-file one). Read `summary` and `scope` before asking for anything.
+1. **`map_coverage {}`** — totals and scope only, a small fraction of the full report (under 2 KB against about 12 KB on the example app; 5 KB against 146 KB on a 4,924-file one). Read `summary` and `scope` before asking for anything.
 2. **`query_coverage {"coverageId": "…", "bucket": "deadSelectors"}`** — the handle came back in `meta.coverageId`. One bucket at a time is what makes `offset` mean one thing.
 3. Copy `meta.nextOffset` into the next call's `offset`. Stop when that key stops coming back.
 
@@ -119,13 +119,13 @@ The same care applies to the numbers:
 
 ## What does a session cost?
 
-The server is stateful in ways worth exploiting. These figures came from one internal 4,924-file application; your repository and machine will differ:
+The server is stateful in ways worth exploiting. These figures come from an application with 4,924 files; your repository and machine will differ:
 
 | | Cost |
 | --- | --- |
 | First call of a session | ~2.3 s, ~600 MB — it builds the workspace |
 | Every call after | 65–350 ms |
-| First `map_coverage {"buckets": []}` | ~5 KB |
+| First `map_coverage {}` | ~5 KB |
 | The same call again | ~1.8 KB — warnings sent in full once collapse to `{code, severity, repeat}` |
 | Second `get_page_object_tree` | Smaller again — `apiHints` collapses to base names |
 
@@ -157,7 +157,7 @@ The server's own descriptions cover most of this, but a rule block in `CLAUDE.md
   props or out-of-scope sources contain no matching test ID.
 - Use `get_testid_tree {"testId": "…"}` for a scan-wide lookup, then check
   unresolved-value and environment warnings before treating an empty result as proof.
-- Read coverage summary-first: `map_coverage {"buckets": []}`, then page one
+- Read coverage summary-first: `map_coverage {}`, then page one
   bucket with `query_coverage`.
 - Act on `meta.hint` before acting on any number in the same response.
 ```

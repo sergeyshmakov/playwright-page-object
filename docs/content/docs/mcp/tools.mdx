@@ -58,7 +58,7 @@ Each distinct warning is sent in full once per session. After that the same warn
 
 That means `repeat` warnings of this code are still in force and their text has not changed since it was sent in full. A warning with changed details, such as a different candidate attribute or moved line, counts as new and is sent in full again. An abbreviated entry therefore never hides a changed verdict.
 
-`meta.hint` is never abbreviated. It is rebuilt from the full warnings on every call, so the sentence naming the flag that fixes your environment ships whole every time. Act on the hint; treat a bare code as a reminder. In one internal-repository measurement, this cut the warning block of a repeat call by 87%; the saving depends on the warnings in your project.
+`meta.hint` is never abbreviated. It is rebuilt from the full warnings on every call, so the sentence naming the flag that fixes your environment ships whole every time. Act on the hint; treat a bare code as a reminder. On one large application, this cut the warning block of a repeat call by 87%; the saving depends on the warnings in your project.
 
 ### Common meta fields
 
@@ -97,7 +97,7 @@ That means `repeat` warnings of this code are still in force and their text has 
 
 | Code | Raised by | What to do |
 | --- | --- | --- |
-| `invalid_input` | `get_page_object_tree`; invalid `file` values in `get_testid_tree` and `map_coverage` | For `get_page_object_tree`, provide `class` or `file`. For all three, pass a project-relative path, or an absolute one inside the project root. An absolute path outside the root, and the root itself, are rejected here rather than reported as missing |
+| `invalid_input` | all | An unknown parameter is refused, and the message names the one you probably meant and everything the tool takes. For `get_page_object_tree`, provide `class` or `file`. For a `file` value, pass a project-relative path, or an absolute one inside the project root. An absolute path outside the root, and the root itself, are rejected here rather than reported as missing |
 | `class_not_found` | `get_page_object_tree`, `map_coverage` | Read `suggestions` (nearest names by edit distance), or call `list_page_objects` |
 | `ambiguous_class` | `get_page_object_tree`, `map_coverage` | Several classes share the name. Re-call with `file` set to one of the `candidates` — which are `path.ts#ClassName` keys from `get_page_object_tree` and bare file paths from `map_coverage`. Both are accepted as `file` |
 | `ambiguous_component` | `get_testid_tree` | Several files declare that component name, or `file` named only a trailing segment that fits more than one scanned file. `candidates` lists them; re-call with the full project-relative `file` |
@@ -181,7 +181,7 @@ An empty page gets a `hint` that distinguishes the three reasons it can be empty
 | --- | --- | --- | --- |
 | `class` | string | optional | Class name. Provide `class`, `file`, or both |
 | `file` | string | optional | Path relative to the project root. An absolute path inside the root is accepted and relativized, and `meta.note` says so; one outside the root is rejected |
-| `depth` | integer 1 to 10 | `3` | Levels of nested control classes to expand |
+| `depth` | integer 0 to 10 | `3` | Levels of nested control classes to expand. `0` means the same as `1` |
 | `includeMethods` | boolean | `true` | |
 | `format` | `"json"` \| `"outline"` | `"outline"` | Outline is the default because it is 3.6× smaller on the same tree. Pass `"json"` when something parses fields |
 
@@ -284,7 +284,7 @@ The tool has two modes. A tree call uses `file`, `component`, `depth`, `followCo
 | `file` | string | optional | Component file to root a tree at. The full project-relative path always wins; a bare file name is accepted only when exactly one scanned file ends with it. An unscanned path fails with `file_not_found` and suggestions; the project root itself, or an absolute path outside it, fails with `invalid_input` |
 | `component` | string | optional | Component name. The tree is rooted at that component's own declaration, so it answers even when nothing in the scan renders it. Combine with `file` when two files declare the same name |
 | `testId` | string | optional | Look up where a known ID is declared across the flat inventory instead of walking a tree |
-| `depth` | integer 1 to 10 | `4` | |
+| `depth` | integer 0 to 10 | `4` | Levels of child components to expand. `0` means the same as `1` |
 | `followComponents` | boolean | `true` | Inline the subtrees of child components imported from other files |
 | `attribute` | string | optional | Per-call override of the resolved test-ID attribute |
 | `assumeForwarded` | boolean | server default, otherwise `false` | Interpret component-prop occurrences as rendered for this lookup. Explicit `false` overrides `--assume-forwarded`; source evidence still says `reach: "component-prop"` |
@@ -310,7 +310,7 @@ A traversal gap is a successful response, not an error: the tool returns the par
 
 The flat inventory is independent of the component walk in all three states. A `testId` lookup is authoritative for explicit static or pattern declarations found in the scanned JSX/TSX. An empty lookup does not rule out unresolved spread props, the wrong attribute, unsupported file types, or sources outside the scan.
 
-Two things the walk resolves are easy to miss. A same-file function returning JSX, such as `{getCheckinIcon()}`, is inlined at its call site, so the IDs inside it appear in the tree at their real lines. The walk does **not** bind the call's arguments: a helper's parameters shadow the caller's values, so an ID built from one resolves to unknown rather than to a guess. A component rendered through a call the walk cannot inline is marked `local-render-function` with the call in `raw`, so a hole is always named rather than silently dropped.
+Two things the walk resolves are easy to miss. A same-file function returning JSX, such as `{getStatusIcon()}`, is inlined at its call site, so the IDs inside it appear in the tree at their real lines. The walk does **not** bind the call's arguments: a helper's parameters shadow the caller's values, so an ID built from one resolves to unknown rather than to a guess. A component rendered through a call the walk cannot inline is marked `local-render-function` with the call in `raw`, so a hole is always named rather than silently dropped.
 
 ### Node flags
 
@@ -332,12 +332,12 @@ The outline also summarizes where repeating itself would cost more than it says.
 
 | You see | It means |
 | --- | --- |
-| `:106` with no path | The file is the nearest one named above it. Paths are printed only where they change; in one internal page measurement, paths accounted for 40% of the outline |
+| `:106` with no path | The file is the nearest one named above it. Paths are printed only where they change; on one large page, paths accounted for 40% of the outline |
 | `(contents as at src/Modal.tsx:10)` | This node's children are the ones already printed at that location. The call site and its own ID are still shown |
 | `... 12 boundaries not expanded (external module: Modal, Button, +3 more)` | Twelve sibling holes with the same reason, as one line. `meta.fidelityReason` still counts them exactly |
 | A provider or layout wrapper is missing | A node with no ID, no hole and no flags is spliced out and its children move up. Nesting in an outline means "renders inside", not "is a direct DOM child" |
 
-None of this applies to `format: "json"`, which stays complete: every node, every `loc`, every field. In one internal page-component measurement, the four rules together reduced the response from 74,763 to 43,388 bytes. Other component trees will differ.
+None of this applies to `format: "json"`, which stays complete: every node, every `loc`, every field. On one large page component, the four rules together reduced the response from 74,763 to 43,388 bytes. Other component trees will differ.
 
 A `testId` lookup returns `{ occurrences }`, each with the source location, the enclosing component, and `reach`:
 
@@ -400,13 +400,13 @@ The same call with `followComponents: false` from the app entry shows the other 
 | `file` | string | optional | Limit the page-object side to one file, spelled as `list_page_objects` reports it. A leading `./` and Windows separators are accepted |
 | `attribute` | string | optional | Per-call override of the test-ID attribute |
 | `assumeForwarded` | boolean | server default, otherwise `false` | Treat component-prop IDs as rendered for this report. Explicit `false` overrides `--assume-forwarded` |
-| `includeUnused` | boolean | `true`, or `false` when `class`/`file` is set | Include `uncoveredTestIds`. Ignored when `buckets` is given |
+| `includeUnused` | boolean | `false` | Add `uncoveredTestIds` to the lists a call returns by default. Ignored when `buckets` is given |
 | `includeRawLocators` | boolean | `false` | Also scan for direct `getByTestId` / `getItemByTestId` / `filterByItemTestId` / `filterByHasTestId` calls and exact test-ID equality fragments inside `locator()` expressions in discovered page-object classes |
-| `buckets` | array | optional | Return only these lists. `[]` returns `summary` and `scope` alone. Wins over `includeUnused`, which is then echoed in `meta.ignored` |
+| `buckets` | array | none, or `["deadSelectors"]` when `class`/`file` is set | The lists to return. An explicit `[]` returns none of them, even when `class` or `file` is set. Wins over `includeUnused`, which is then echoed in `meta.ignored` |
 | `limit` | integer 1 to 200 | `50` | Per bucket. A coverage entry averages ~800 bytes, so even 200 is a large response; the ceiling exists so the schema cannot advertise a page nobody should ask for |
 | `offset` | integer ≥ 0 | `0` | Applied to every returned bucket. To page one list, prefer `query_coverage` |
 
-Start with `buckets: []`. It returns totals and scope without any bucket lists: 1.4 KB instead of 15 KB on this repository's example app, and 5 KB instead of 146 KB in one 4,924-file internal-repository measurement. Read the shape first, then request one bucket. In the same internal measurement, six buckets at `limit: 200` produced 527 KB before the server cap was applied. Your repository and client limits will differ.
+A call without `buckets` returns the totals and the scope, and no lists: under 2 KB instead of about 12 KB on this repository's example app, and 5 KB instead of 146 KB on an application with 4,924 files. Read the shape first, then request one bucket. A call with `class` or `file` also returns `deadSelectors`, the question such a call is usually made to ask. There, six buckets at `limit: 200` produced 527 KB before the server cap was applied. Your repository and client limits will differ.
 
 Omit `class` and `file` to scan the whole project. Scoping happens by path, so `class` also pulls in page objects sharing that file, and `meta.alsoIncluded` names them. A `file` that declares no page object fails with `file_not_found` rather than returning a report in which everything looks uncovered.
 
@@ -436,11 +436,11 @@ That matters when the same ID lives on both sides of the forwarding line. Two fi
 | `unprovenOccurrences` | The same ID is also written this many times as a component prop that nothing proved reaches the DOM |
 | `unprovenAt` | The first of those sites, so you can go and look |
 
-In one anonymized internal example, `GuestsPageObject.GuestItems[item].Info` came back `confidence: "exact"` against `HistoryEventItem.tsx:48`, an unrelated component. The `<WithIcon data-tid="Info">` the page object targeted was a prop that never reached the DOM, so the selector was broken despite the clean-looking match. The match itself was not wrong; it was incomplete evidence. The entry now carries `unprovenOccurrences: 1` and points at `GuestItemInfo.tsx:94`.
+For example, `TeamPage.Members[item].Info` came back `confidence: "exact"` against `ActivityEntry.tsx:48`, an unrelated component. The `<IconLabel data-tid="Info">` the page object targeted was a prop that never reached the DOM, so the selector was broken despite the clean-looking match. The match itself was not wrong; it was incomplete evidence. The entry now carries `unprovenOccurrences: 1` and points at `MemberCardInfo.tsx:94`.
 
 `summary.coverage` is `coveredUiTestIds / matchableUiTestIds`, or **`null`** when nothing was matchable. It is never `1` for a scan that found nothing, which is the failure mode that used to make a misconfigured server look healthy. `scope` reports what the two sides were drawn from, including component tags coming from modules outside the scanned sources.
 
-The same asymmetry is why `uncoveredTestIds` is left out of a scoped call by default. Scoping narrows the selectors, but that list still contains every uncovered ID in the application, including IDs covered by page objects you did not name. In one internal measurement, the irrelevant list added 61,788 bytes. `summary.uncoveredTestIds` still counts it, and `includeUnused: true` or `buckets: ["uncoveredTestIds"]` still returns it.
+The same asymmetry is why a scoped call does not return `uncoveredTestIds` by default. Scoping narrows the selectors, but that list still contains every uncovered ID in the application, including IDs covered by page objects you did not name. On one large application, the irrelevant list added 61,788 bytes. `summary.uncoveredTestIds` still counts it, and `includeUnused: true` or `buckets: ["uncoveredTestIds"]` still returns it.
 
 `coverage` is also `null` when you scope the call with `class` or `file`, with a `coverage-scope-narrowed` warning. Scoping narrows the selectors but not the rendered IDs they are compared against, and there is no honest way to narrow the second half: nothing statically ties a page object to a subset of the UI. The two counts still ship in `summary`, so you can read them; the ratio between them would answer a question nobody asked.
 
@@ -496,7 +496,6 @@ The same asymmetry is why `uncoveredTestIds` is left out of a scoped call by def
 		"attribute": "data-testid",
 		"attributeSource": "default",
 		"playwrightConfig": "playwright.config.ts",
-		"ignored": ["includeUnused"],
 		"warnings": [
 			{
 				"code": "raw-locators-disabled",
@@ -530,7 +529,7 @@ Its render site is already in `occurrences[0].loc`; if the JSX were inside a bra
 ### Reading a large report
 
 ```text
-map_coverage   {"buckets": []}
+map_coverage   {}
 → meta.coverageId = "cov_9f3c…", summary.deadSelectors = 137
 
 query_coverage {"coverageId": "cov_9f3c…", "bucket": "deadSelectors"}

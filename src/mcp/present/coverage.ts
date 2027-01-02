@@ -27,35 +27,69 @@ import { COVERAGE_BUCKETS } from "../schemas";
 /** Bucket names in the order the report ships them. */
 export const BUCKET_ORDER: CoverageBucket[] = [...COVERAGE_BUCKETS];
 
-/** Which lists this call asked for, and whether an argument was overruled. */
+/**
+ * Which lists this call returns, and whether an argument was overruled.
+ *
+ * A call that names no list gets the short answer. For the whole project that
+ * is the totals: every list together ran to 109,000 characters on a large
+ * application, and it was the first thing an agent saw, before it could know
+ * which list mattered. For one class or file it is `deadSelectors`, the
+ * question a scoped call is made to ask. `summary` counts every list either
+ * way, so what was left out is never hidden.
+ */
 export function selectedBuckets(
 	requested: CoverageBucket[] | undefined,
-	includeUnused: boolean,
-	/** Whether the caller actually wrote `includeUnused`, rather than defaulting. */
-	unusedWasGiven: boolean,
+	scoped: boolean,
+	/** As the caller wrote it: `undefined` when they did not. */
+	includeUnused: boolean | undefined,
 ): { buckets: Set<CoverageBucket>; ignored?: string[] } {
 	if (requested !== undefined) {
 		// Two ways to say the same thing, so one of them has to win, and the
 		// explicit list is the one the caller wrote on purpose. Saying which was
-		// dropped costs one meta field and saves a debugging session.
+		// dropped costs one meta field and saves a debugging session. Only when
+		// there was something to overrule: reporting an argument the caller never
+		// wrote tells them one of theirs was dropped when none was.
 		//
 		// An empty array is a list too: `buckets: []` asks for summary and scope
-		// and nothing else, which is the cheapest possible coverage call. Reading
-		// it as "no preference" returned all six lists — the opposite of what the
-		// schema promises, at the maximum response size.
-		// Only when there was something to overrule. `includeUnused` became
-		// optional, and reporting it as ignored on a call that never mentioned it
-		// tells the caller an argument of theirs was dropped when none was.
+		// and nothing else, whatever the scope.
 		return {
 			buckets: new Set(requested),
-			...(unusedWasGiven ? { ignored: ["includeUnused"] } : {}),
+			...(includeUnused !== undefined ? { ignored: ["includeUnused"] } : {}),
 		};
 	}
-	const buckets = new Set(BUCKET_ORDER);
-	if (!includeUnused) {
-		buckets.delete("uncoveredTestIds");
+	const buckets = new Set<CoverageBucket>(scoped ? ["deadSelectors"] : []);
+	if (includeUnused) {
+		buckets.add("uncoveredTestIds");
 	}
 	return { buckets };
+}
+
+/**
+ * How to reach the lists a default call left out.
+ *
+ * The handle comes first because it is the cheaper way: it restates no scope
+ * and pages one list cleanly.
+ */
+export function defaultBucketsHint(
+	scoped: boolean,
+	coverageId: string | undefined,
+): string {
+	const other = scoped ? "matched" : "deadSelectors";
+	const byHandle = coverageId
+		? `query_coverage {"coverageId":"${coverageId}","bucket":"${other}"}, or `
+		: "";
+	// A new call carries nothing over from this one. Without the scope it would
+	// answer about the whole project.
+	const again = scoped
+		? `map_coverage with the same class or file and buckets:["${other}"]`
+		: `map_coverage with buckets:["${other}"]`;
+	const returned = scoped
+		? "Of the lists, only deadSelectors was returned"
+		: "Only the totals were returned";
+	const projectWide = scoped
+		? " uncoveredTestIds is project-wide whatever the scope, so here it is mostly ids that other page objects cover; includeUnused: true adds it."
+		: "";
+	return `${returned}; summary counts all of them. Ask for another one with ${byHandle}${again}.${projectWide}`;
 }
 
 /** One list this call means to return: its page, and the size it was cut from. */
@@ -278,7 +312,8 @@ export function pagingHint(
  * depends on which knobs are still live.
  */
 export function coverageShrinkHint(
-	buckets: CoverageBucket[] | undefined,
+	/** The lists this call returned, whether named or defaulted. */
+	buckets: readonly CoverageBucket[],
 	limit: number,
 	coverageId?: string,
 ): string {
@@ -290,9 +325,6 @@ export function coverageShrinkHint(
 		? ` Or page one bucket at a time with query_coverage {"coverageId":"${coverageId}", ...}.`
 		: "";
 
-	if (buckets === undefined) {
-		return `Re-call with ${lowerLimit}, \`buckets\` naming only the lists you need, or includeUnused:false. \`buckets: []\` returns summary and scope alone, which always fits.${handle}`;
-	}
 	if (buckets.length === 0) {
 		// Nothing the caller passes can shrink this one: `summary` and `scope` are
 		// the envelope, and they ship whatever `limit` and `buckets` say. The
@@ -306,7 +338,7 @@ export function coverageShrinkHint(
 		return `This response is summary and scope alone, so neither \`limit\` nor \`buckets\` can make it smaller - the scope block itself is over the cap. Narrow what the server scans (--src-dir) or analyse one package at a time.`;
 	}
 	if (buckets.length > 1) {
-		return `Re-call with ${lowerLimit}, or fewer \`buckets\` - one at a time pages cleanly through \`offset\`. (\`includeUnused\` is ignored while \`buckets\` is set.)${handle}`;
+		return `Re-call with ${lowerLimit}, or fewer \`buckets\` - one at a time pages cleanly through \`offset\`.${handle}`;
 	}
 	// One bucket already, so the only lever left is the page size. Naming
 	// `buckets` again here is what produced the loop.

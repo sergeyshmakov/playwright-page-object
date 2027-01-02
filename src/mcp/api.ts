@@ -7,7 +7,7 @@ import type { PageObjectTree } from "../analysis";
  * reader still cannot write the test body from it. The methods it lists are the
  * class's own by design (see `page-objects/methods.ts`) — the helpers every page
  * object inherits from the library are deliberately not repeated on all 364
- * classes in a repository — so `await guests.rows.first().name.waitText("Ann")`
+ * classes in a repository — so `await team.rows.first().name.waitText("Ann")`
  * uses four things the payload never mentions: how to construct the root, that
  * a list member has `.first()`, that a page-object member has `.waitText`, and
  * that a `Locator` member has neither because it is already a Locator.
@@ -59,7 +59,7 @@ const API_ORDER: ApiSurface[] = [
  *
  * Chosen from the shipped nodes rather than from the root's own base class,
  * because the base a *member* resolves to is the one an agent is about to call:
- * a `RootPageObject` whose rows are a `ListPageObject<GuestRow>` needs all
+ * a `RootPageObject` whose rows are a `ListPageObject<MemberRow>` needs all
  * three lines, and a plain host that extends nothing still hands out members
  * that are library page objects. Both `inheritedApi` (what a node extends) and
  * the member result kinds (what a member evaluates to) feed the set, so a base

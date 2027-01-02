@@ -523,9 +523,9 @@ function computeCoverageReport(
  * points at the one place that matched while the site the caller's page object
  * actually targets sits in the unproven partition, unmentioned.
  *
- * Measured on a production repository: `GuestsPageObject…Info` came back
- * `confidence: "exact"` against `HistoryEventItem.tsx`, an unrelated component,
- * while the `<WithIcon data-tid="Info">` the page object was written for is a
+ * Measured on a production repository: `TeamPage…Info` came back
+ * `confidence: "exact"` against `ActivityEntry.tsx`, an unrelated component,
+ * while the `<IconLabel data-tid="Info">` the page object was written for is a
  * component prop that never reaches the DOM — a genuinely broken selector the
  * report presented as a clean match. The match is not wrong; presenting it as
  * the whole story is. So the entry now says the id has other, unproven sites,

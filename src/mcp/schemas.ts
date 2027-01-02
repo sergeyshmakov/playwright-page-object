@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { toolInput } from "./parameters";
 
 /**
  * Tool input schemas (zod v4). No `.refine()` anywhere — refinements are not
@@ -6,7 +7,37 @@ import * as z from "zod";
  * validated in handlers where they can produce actionable hints instead.
  */
 
-export const listPageObjectsInput = z.object({
+const FORMAT_DEFAULT = "outline";
+const FORMAT_TEXT = `"outline" is an indented text tree, cheap to read. "json" has every field, for a program to parse. "${FORMAT_DEFAULT}" by default.`;
+
+const MAX_DEPTH = 10;
+
+/**
+ * How deep a tree tool expands.
+ *
+ * The range and the default are in the text as well as in the schema, because
+ * some clients show a model only `depth?: number`. `0` is accepted for the same
+ * reason: it is the natural way to ask for the root alone, callers sent it, and
+ * refusing it cost them a second call that changed nothing but the digit. The
+ * handlers read it through {@link treeDepth}.
+ */
+const depthInput = (what: string, byDefault: number) =>
+	z
+		.number()
+		.int()
+		.min(0)
+		.max(MAX_DEPTH)
+		.default(byDefault)
+		.describe(
+			`How many levels of ${what} to expand: 0 to ${MAX_DEPTH}, ${byDefault} by default. 0 means the same as 1.`,
+		);
+
+/** The depth the engine walks for a `depth` argument; its lowest is 1. */
+export function treeDepth(depth: number): number {
+	return Math.max(1, depth);
+}
+
+export const listPageObjectsInput = toolInput("list_page_objects", {
 	filter: z
 		.string()
 		.optional()
@@ -20,11 +51,11 @@ export const listPageObjectsInput = z.object({
 		.min(0)
 		.default(0)
 		.describe(
-			"Index of the first entry to return, applied after filter. meta.total always reports the full count and meta.nextOffset the value to pass for the next page.",
+			"Index of the first entry to return, applied after filter. Continue with meta.nextOffset.",
 		),
 });
 
-export const getPageObjectTreeInput = z.object({
+export const getPageObjectTreeInput = toolInput("get_page_object_tree", {
 	class: z
 		.string()
 		.optional()
@@ -33,15 +64,9 @@ export const getPageObjectTreeInput = z.object({
 		.string()
 		.optional()
 		.describe(
-			"Path to the file, relative to the project root. An absolute path inside the project root is accepted and relativized (meta.note says so); one outside it is rejected. Use with class when a name is ambiguous; alone it resolves to the file's default-exported (else first root) page object, and errors with candidates when neither applies.",
+			"Path of the file, relative to the project root; an absolute path inside the root works too. Use it with class when the name is ambiguous. Alone it selects the default-exported page object of the file, else the first root one.",
 		),
-	depth: z
-		.number()
-		.int()
-		.min(1)
-		.max(10)
-		.default(3)
-		.describe("How many levels of nested control classes to expand."),
+	depth: depthInput("nested control classes", 3),
 	includeMethods: z.boolean().default(true),
 	// Outline by default because the descriptions tell every caller to prefer it
 	// and it measured 3.6x smaller on the same query - a default that contradicts
@@ -49,18 +74,16 @@ export const getPageObjectTreeInput = z.object({
 	// machine-parseable form.
 	format: z
 		.enum(["json", "outline"])
-		.default("outline")
-		.describe(
-			'"outline" (the default) is an indented text tree: far fewer tokens, summarises repeats and holes, not machine-parseable. Pass "json" when something has to parse fields.',
-		),
+		.default(FORMAT_DEFAULT)
+		.describe(FORMAT_TEXT),
 });
 
-export const getTestIdTreeInput = z.object({
+export const getTestIdTreeInput = toolInput("get_testid_tree", {
 	file: z
 		.string()
 		.optional()
 		.describe(
-			"Component file to use as the tree root, path relative to the project root (a leading ./ and Windows separators are accepted; an absolute path inside the root is relativized and meta.note says so). Combine with component to pick one of several files declaring that name. A path matching no scanned .tsx/.jsx source fails with file_not_found and suggestions rather than silently walking the whole app.",
+			"Component file to root the tree at, relative to the project root; an absolute path inside the root works too. With component, it picks one of several files that declare the name.",
 		),
 	component: z
 		.string()
@@ -69,36 +92,30 @@ export const getTestIdTreeInput = z.object({
 	testId: z
 		.string()
 		.optional()
-		.describe(
-			"Look up where this test id is rendered instead of walking a component tree.",
-		),
-	depth: z.number().int().min(1).max(10).default(4),
+		.describe("Find where this test id is written, instead of showing a tree."),
+	depth: depthInput("child components", 4),
 	followComponents: z
 		.boolean()
 		.default(true)
-		.describe(
-			"Inline the subtrees of child components imported from other files.",
-		),
+		.describe("Show the contents of child components from other files inline."),
 	attribute: z
 		.string()
 		.optional()
 		.describe(
-			'Test-id attribute name, e.g. "data-tid". Defaults to the server-resolved attribute.',
+			'Test-id attribute name, e.g. "data-tid". By default the one the server resolved.',
 		),
 	assumeForwarded: z
 		.boolean()
 		.optional()
 		.describe(
-			"Treat test IDs written on component tags as rendered for this call. Overrides the --assume-forwarded server default, including false to restore conservative classification. Source evidence remains reach: component-prop.",
+			"On a testId lookup, treat ids written on component tags as rendered. Overrides the server's --assume-forwarded either way.",
 		),
 	// Outline by default: measured 4.6x smaller than json on the same component
 	// tree, and it is what this tool's description tells you to read with.
 	format: z
 		.enum(["json", "outline"])
-		.default("outline")
-		.describe(
-			'"outline" (the default) is an indented text tree: far fewer tokens, summarises repeats and holes, not machine-parseable. Pass "json" when something has to parse fields. Tree mode only - a testId lookup always returns JSON occurrences.',
-		),
+		.default(FORMAT_DEFAULT)
+		.describe(`${FORMAT_TEXT} A testId lookup always answers in JSON.`),
 });
 
 /**
@@ -123,54 +140,46 @@ export const COVERAGE_BUCKETS = [
 	"unknownTestIds",
 ] as const;
 
-export const mapCoverageInput = z.object({
+export const mapCoverageInput = toolInput("map_coverage", {
 	class: z
 		.string()
 		.optional()
 		.describe(
-			"Narrow the page-object side to the file that declares this class. Page objects sharing that file are included too; meta.alsoIncluded names them.",
+			"Check only the file that declares this class. meta.alsoIncluded names the page objects that share the file and are checked too.",
 		),
 	file: z
 		.string()
 		.optional()
 		.describe(
-			"Limit the page-object side to one file, path relative to the project root exactly as list_page_objects reports it (a leading ./ and Windows separators are accepted). A path that declares no page object fails with file_not_found rather than reporting everything as uncovered.",
+			"Check only this page-object file; the path as list_page_objects reports it.",
 		),
 	attribute: z.string().optional(),
 	assumeForwarded: z
 		.boolean()
 		.optional()
 		.describe(
-			"Treat test IDs written on component tags as rendered for this report. Overrides the --assume-forwarded server default, including false to restore conservative classification. Every affected match stays labelled as assumed.",
+			"Treat ids written on component tags as rendered. Overrides the server's --assume-forwarded either way.",
 		),
-	// Optional rather than `.default(true)`, because the useful default depends
-	// on the call: scoping with class/file narrows the selectors and cannot
-	// narrow the rendered ids they are compared against, so uncoveredTestIds
-	// stays project-wide and is mostly ids other page objects cover - 61,788
-	// bytes of them on a real app, to answer a question about one class.
 	includeUnused: z
 		.boolean()
 		.optional()
 		.describe(
-			"Include uncoveredTestIds (rendered ids no page object uses). Defaults to true for a whole-project scan and to false when class or file is set, because that list stays project-wide however the page-object side is scoped; pass true to override, or ask for the bucket by name. Ignored when buckets is given.",
+			"Add uncoveredTestIds to the lists returned by default. It is project-wide even when class or file is set. Ignored when buckets is given.",
 		),
 	includeRawLocators: z
 		.boolean()
 		.default(false)
 		.describe(
-			'Also scan the sources for direct getByTestId / getItemByTestId / filterByItemTestId / filterByHasTestId calls, plus exact [<attribute>="id"] selectors inside locator() expressions in discovered page-object classes. Off by default, so an id under uncoveredTestIds means no declared decorator or enabled raw/composed locator selects it - not that it is untested.',
+			'Also count direct getByTestId, getItemByTestId, filterByItemTestId and filterByHasTestId calls, and exact [<attribute>="id"] selectors inside locator() in page-object classes. Off by default, so an uncovered id is not necessarily untested.',
 		),
 	buckets: z
 		.array(z.enum(COVERAGE_BUCKETS))
 		.optional()
 		.describe(
-			"Return only these lists. summary and scope always ship, so [] returns just those two. Wins over includeUnused, which is then echoed in meta.ignored.",
+			"The lists to return. Without it: none for the whole project, deadSelectors when class or file is set. summary counts all of them either way.",
 		),
-	// 50, not 200: six buckets at 200 is half a megabyte on a large repository,
-	// and the default call is the one an agent makes before it knows the shape
-	// of the answer. At 50 a whole-project report fits, and `offset` pages the
-	// bucket that turns out to matter. Measured on a 4,924-file app: 527 KB
-	// rejected at 200, 145 KB returned at 50.
+	// 50, not 200: six buckets at 200 is half a megabyte on a large repository.
+	// `offset` pages the one that turns out to matter.
 	limit: z
 		.number()
 		.int()
@@ -178,7 +187,7 @@ export const mapCoverageInput = z.object({
 		.max(MAX_BUCKET_LIMIT)
 		.default(50)
 		.describe(
-			`Entries per returned bucket, at most ${MAX_BUCKET_LIMIT}. A coverage entry averages around 800 bytes, so even the maximum is a large response; the ceiling exists so the schema cannot advertise a page nobody should ask for. Bucket totals always ship in summary, so a capped list still tells you how much it is hiding; page the rest with offset.`,
+			`Entries per list, at most ${MAX_BUCKET_LIMIT}. An entry takes about 800 bytes.`,
 		),
 	offset: z
 		.number()
@@ -186,29 +195,25 @@ export const mapCoverageInput = z.object({
 		.min(0)
 		.default(0)
 		.describe(
-			'Index of the first entry to return, applied to every returned bucket. Because it applies to all of them at once, meta.nextOffset comes back as an object keyed by bucket rather than a single number - read the bucket you care about. To page a long list, prefer query_coverage with meta.coverageId, whose nextOffset is one number; buckets:["unknownTestIds"] + offset works too but is not checked against the snapshot the first page came from. Bucket totals are always in summary, whatever this call returns.',
+			"Index of the first entry, applied to every returned list, so meta.nextOffset is an object keyed by list. query_coverage pages a single list.",
 		),
 });
 
-export const queryCoverageInput = z.object({
+export const queryCoverageInput = toolInput("query_coverage", {
 	coverageId: z
 		.string()
 		.min(1)
 		.describe(
-			"Opaque handle from a previous map_coverage call (meta.coverageId). Carries that call's class / file / attribute / includeRawLocators / assumeForwarded scope, so none of them is restated here.",
+			"meta.coverageId of an earlier map_coverage call. It carries the scope of that call.",
 		),
-	bucket: z
-		.enum(COVERAGE_BUCKETS)
-		.describe(
-			"The single list to page. One bucket at a time is what pages cleanly: offset then means one thing.",
-		),
+	bucket: z.enum(COVERAGE_BUCKETS).describe("The list to page."),
 	offset: z
 		.number()
 		.int()
 		.min(0)
 		.default(0)
 		.describe(
-			"Index of the first entry to return. Pass meta.nextOffset from the previous page; when that key is absent the list is exhausted.",
+			"Index of the first entry. Pass meta.nextOffset of the previous page; when it is absent, the list has ended.",
 		),
 	limit: z
 		.number()
@@ -217,6 +222,6 @@ export const queryCoverageInput = z.object({
 		.max(MAX_BUCKET_LIMIT)
 		.default(50)
 		.describe(
-			`Entries to return, at most ${MAX_BUCKET_LIMIT}. A page that would still exceed the response cap is cut further and meta.truncatedBuckets says so.`,
+			`Entries to return, at most ${MAX_BUCKET_LIMIT}. A page over the response cap is cut further; meta.truncatedBuckets says so.`,
 		),
 });

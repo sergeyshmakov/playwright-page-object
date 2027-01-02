@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import {
+	ALL_BUCKETS,
 	callTool,
 	closeAllClients,
 	connect,
@@ -40,7 +41,9 @@ describe("naming a component or file over the transport", () => {
 					uncoveredTestIds: Array<{ id: string | null }>;
 				};
 
-				const off = await callTool(client, "map_coverage", {});
+				const off = await callTool(client, "map_coverage", {
+					buckets: ALL_BUCKETS,
+				});
 				expect(off.isError).toBe(false);
 				const offData = off.envelope.data as Report;
 				expect(offData.summary.matchableUiTestIds).toBe(1);
@@ -54,6 +57,7 @@ describe("naming a component or file over the transport", () => {
 				).toContain("raw-locators-disabled");
 
 				const on = await callTool(client, "map_coverage", {
+					buckets: ALL_BUCKETS,
 					includeRawLocators: true,
 				});
 				expect(on.isError).toBe(false);
@@ -166,7 +170,6 @@ describe("naming a component or file over the transport", () => {
 				const hidden = await callTool(client, "map_coverage", {
 					file: "e2e/ids.ts",
 					limit: 1,
-					includeUnused: false,
 				});
 				expect(hidden.envelope.meta?.truncated).toBeUndefined();
 
@@ -181,7 +184,7 @@ describe("naming a component or file over the transport", () => {
 				const roleHeavy = await callTool(client, "map_coverage", {
 					file: "e2e/roles.ts",
 					limit: 3,
-					includeUnused: false,
+					buckets: ["nonTestIdSelectors"],
 				});
 				expect(roleHeavy.envelope.meta?.truncated).toBe(true);
 			},
@@ -305,7 +308,9 @@ describe("naming a component or file over the transport", () => {
 				}
 
 				// The point of getting the attribute right: the selectors match.
-				const coverage = await callTool(client, "map_coverage", {});
+				const coverage = await callTool(client, "map_coverage", {
+					buckets: ["deadSelectors"],
+				});
 				const report = coverage.envelope.data as {
 					summary: { coveredUiTestIds: number; matchableUiTestIds: number };
 					deadSelectors: unknown[];

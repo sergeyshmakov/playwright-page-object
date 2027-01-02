@@ -59,6 +59,36 @@ async function tools(): Promise<Map<string, string>> {
 }
 
 describe("server instructions", () => {
+	/**
+	 * One client cuts the block at about 4,096 characters without saying so. The
+	 * budget is half of that, because the text also sits in every context.
+	 */
+	it("stays well under the length at which clients cut it", async () => {
+		expect((await instructions()).length).toBeLessThanOrEqual(2_200);
+	});
+
+	/**
+	 * Descriptions and schemas together, as a client receives them. They had
+	 * grown to 16,600 characters, more than the answers of a typical session.
+	 * New text has to replace something or move to the docs.
+	 */
+	it("keeps the tool list within its budget", async () => {
+		const size = await withClient(async (client) => {
+			const { tools: listed } = await client.listTools();
+			return JSON.stringify(listed).length;
+		});
+		expect(size).toBeLessThanOrEqual(11_000);
+	});
+
+	/** Until a tool is loaded, some clients show a model only this much. */
+	it("says when to call, and names every tool, in the first paragraph", async () => {
+		const [first] = (await instructions()).split("\n\n");
+		expect(first).toContain("before you write or edit");
+		for (const name of (await tools()).keys()) {
+			expect(first, name).toContain(name);
+		}
+	});
+
 	it("names the format default the schema actually applies", async () => {
 		const text = await instructions();
 		const treeDefault = getTestIdTreeInput.parse({}).format;
@@ -200,6 +230,39 @@ describe("server instructions", () => {
 		expect(coverage).toContain("including false");
 		expect(coverage).toContain("every affected ID carries assumed: true");
 		expect(coverage).toContain('forwarding: "assumed"');
+	});
+
+	/**
+	 * What a shorter text must not lose: the limits of an answer. Without them an
+	 * agent writes a helper that a base class already has, takes a tree without
+	 * its child components for a complete one, or deletes a working selector.
+	 */
+	it("keeps the limits of an answer in the tool texts", async () => {
+		const descriptions = await tools();
+		expect(descriptions.get("get_page_object_tree")).toContain(
+			"by the class or by its base classes in the project",
+		);
+		expect(descriptions.get("get_testid_tree")).toContain(
+			"unless followComponents is false",
+		);
+		expect(descriptions.get("map_coverage")).toContain("scopeIncomplete");
+	});
+
+	/** In words, because some clients show a model only the type. */
+	it("states the default format of both tree tools", async () => {
+		const formats = await withClient(async (client) => {
+			const { tools: listed } = await client.listTools();
+			return listed.flatMap((tool) => {
+				const format = tool.inputSchema.properties?.format as
+					| { description?: string; default?: string }
+					| undefined;
+				return format ? [format] : [];
+			});
+		});
+		expect(formats).toHaveLength(2);
+		for (const format of formats) {
+			expect(format.description).toContain(`"${format.default}" by default`);
+		}
 	});
 
 	it("quotes limits from the schemas rather than restating them", async () => {

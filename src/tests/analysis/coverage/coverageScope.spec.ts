@@ -227,20 +227,20 @@ describe("buildCoverageReport — literals inside runtime-built ids", () => {
 	const RUNTIME = {
 		"src/main.tsx": 'import App from "./App";\nexport const x = <App />;',
 		"src/App.tsx": [
-			"declare function formatTID(name: string, index: number): string;",
+			"declare function indexedId(name: string, index: number): string;",
 			"export default function App() {",
-			"  return <main><li data-testid={formatTID(RoomsCategoryItem, 1)} /></main>;",
+			"  return <main><li data-testid={indexedId(ProjectsGroupItem, 1)} /></main>;",
 			"}",
-			"declare const RoomsCategoryItem: string;",
+			"declare const ProjectsGroupItem: string;",
 		].join("\n"),
 	};
 
 	const pageObject = (id: string) => ({
-		"e2e/RoomsPage.ts": [
+		"e2e/ProjectsPage.ts": [
 			'import type { Locator } from "@playwright/test";',
 			libImport("RootPageObject", "RootSelector", "Selector"),
 			"@RootSelector()",
-			"export class RoomsPage extends RootPageObject {",
+			"export class ProjectsPage extends RootPageObject {",
 			`  @Selector(${JSON.stringify(id)})`,
 			"  accessor Item!: Locator;",
 			"}",
@@ -249,14 +249,14 @@ describe("buildCoverageReport — literals inside runtime-built ids", () => {
 
 	it("reports the selector as unreadable rather than dead", () => {
 		const result = buildCoverageReport(
-			makeWorkspace({ ...RUNTIME, ...pageObject("RoomsCategoryItem") }),
+			makeWorkspace({ ...RUNTIME, ...pageObject("ProjectsGroupItem") }),
 		);
 		expect(result.deadSelectors).toEqual([]);
 		const unknown = result.unknownSelectors.find(
-			(entry) => entry.memberPath === "RoomsPage.Item",
+			(entry) => entry.memberPath === "ProjectsPage.Item",
 		);
 		expect(unknown?.reason).toBe("dynamic-testid-expression");
-		expect(unknown?.evidence?.raw).toContain("formatTID");
+		expect(unknown?.evidence?.raw).toContain("indexedId");
 		expect(unknown?.evidence?.loc?.file).toBe("src/App.tsx");
 	});
 
@@ -265,7 +265,7 @@ describe("buildCoverageReport — literals inside runtime-built ids", () => {
 			makeWorkspace({ ...RUNTIME, ...pageObject("ID") }),
 		);
 		expect(result.deadSelectors.map((entry) => entry.memberPath)).toEqual([
-			"RoomsPage.Item",
+			"ProjectsPage.Item",
 		]);
 	});
 });

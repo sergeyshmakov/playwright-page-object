@@ -7,7 +7,7 @@ import { makeWorkspace } from "../helpers/inMemory";
 /**
  * Local render helpers — the silent-recall gap.
  *
- * A production component declared `const getCheckinIcon = () => <div
+ * A production component declared `const getStatusIcon = () => <div
  * data-tid="…"/>` in its own body and called it from JSX. The walk understood
  * neither the call nor its own failure to follow it: four real ids left the
  * tree, the node above them shipped `children: []`, and `fidelityReason` blamed

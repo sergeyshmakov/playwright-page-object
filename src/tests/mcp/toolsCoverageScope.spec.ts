@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import {
+	ALL_BUCKETS,
 	callTool,
 	closeAllClients,
 	connect,
@@ -19,8 +20,10 @@ describe("coverage scoping over the transport", () => {
 	 */
 	it("makes the summary-first call a small fraction of the full report", async () => {
 		const { client } = await connect(exampleRoot);
-		const summary = await callTool(client, "map_coverage", { buckets: [] });
-		const full = await callTool(client, "map_coverage", {});
+		const summary = await callTool(client, "map_coverage", {});
+		const full = await callTool(client, "map_coverage", {
+			buckets: ALL_BUCKETS,
+		});
 
 		expect(summary.envelope.ok).toBe(true);
 		expect(summary.text.length).toBeLessThan(full.text.length / 3);
@@ -28,6 +31,13 @@ describe("coverage scoping over the transport", () => {
 		const data = summary.envelope.data as Record<string, unknown>;
 		expect(data.summary).toBeDefined();
 		expect(data.scope).toBeDefined();
+		for (const bucket of ALL_BUCKETS) {
+			expect(data[bucket], bucket).toBeUndefined();
+		}
+		// What was left out has to be reachable from the answer itself.
+		expect(String(summary.envelope.meta?.hint)).toContain(
+			`"coverageId":"${summary.envelope.meta?.coverageId}"`,
+		);
 	}, 30_000);
 
 	/**
@@ -164,7 +174,7 @@ describe("coverage scoping over the transport", () => {
 	 * "293 of 375 nodes were left unexpanded" is a count, not a list, so an agent
 	 * could not tell "this id does not exist" from "the walk did not reach it" —
 	 * and the whole promise of the tool is that absence means something. Measured
-	 * on the real repo: a tree rooted at `GuestsList.tsx` reported ids from lines
+	 * on the real repo: a tree rooted at `MembersList.tsx` reported ids from lines
 	 * 29–50 of a component file and omitted two from lines 18 and 23 of the same
 	 * file, which `map_coverage` located exactly.
 	 */

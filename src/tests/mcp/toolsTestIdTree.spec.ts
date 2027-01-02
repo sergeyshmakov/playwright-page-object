@@ -315,29 +315,29 @@ describe("get_testid_tree over the transport", () => {
 		await withProject(
 			"ppo-testid-file-typo-",
 			{
-				"src/components/GuestItem/GuestItemInfo.tsx": [
-					"export function GuestItemInfo() {",
-					'\treturn <div data-testid="GuestItemBox"><span data-testid="GuestName" /></div>;',
+				"src/components/MemberCard/MemberCardInfo.tsx": [
+					"export function MemberCardInfo() {",
+					'\treturn <div data-testid="MemberCardBox"><span data-testid="MemberName" /></div>;',
 					"}",
 					"",
 				].join("\n"),
 				"src/App.tsx": [
-					'import { GuestItemInfo } from "./components/GuestItem/GuestItemInfo";',
+					'import { MemberCardInfo } from "./components/MemberCard/MemberCardInfo";',
 					"export function App() {",
-					'\treturn <main data-testid="AppRoot"><GuestItemInfo /></main>;',
+					'\treturn <main data-testid="AppRoot"><MemberCardInfo /></main>;',
 					"}",
 					"",
 				].join("\n"),
 			},
 			async (client, root) => {
 				const typo = await callTool(client, "get_testid_tree", {
-					file: "src/components/GuestItem/GuestItemInf.tsx",
+					file: "src/components/MemberCard/MemberCardInf.tsx",
 				});
 
 				expect(typo.isError).toBe(true);
 				expect(typo.envelope.error?.code).toBe("file_not_found");
 				expect(typo.envelope.error?.suggestions).toContain(
-					"src/components/GuestItem/GuestItemInfo.tsx",
+					"src/components/MemberCard/MemberCardInfo.tsx",
 				);
 				expect(
 					JSON.stringify(typo.envelope),
@@ -346,11 +346,11 @@ describe("get_testid_tree over the transport", () => {
 
 				// The suggested path has to work, and has to still scope the walk.
 				const good = await callTool(client, "get_testid_tree", {
-					file: "src/components/GuestItem/GuestItemInfo.tsx",
+					file: "src/components/MemberCard/MemberCardInfo.tsx",
 				});
 				expect(good.isError).toBe(false);
 				const serialized = JSON.stringify(good.envelope.data);
-				expect(serialized).toContain("GuestName");
+				expect(serialized).toContain("MemberName");
 				expect(serialized).not.toContain("AppRoot");
 
 				// Agents paste the path their editor shows them, here too.
@@ -359,13 +359,13 @@ describe("get_testid_tree over the transport", () => {
 						root,
 						"src",
 						"components",
-						"GuestItem",
-						"GuestItemInfo.tsx",
+						"MemberCard",
+						"MemberCardInfo.tsx",
 					),
 				});
 				expect(absolute.isError).toBe(false);
 				expect(String(absolute.envelope.meta?.note)).toContain(
-					"src/components/GuestItem/GuestItemInfo.tsx",
+					"src/components/MemberCard/MemberCardInfo.tsx",
 				);
 			},
 		);

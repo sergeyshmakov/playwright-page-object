@@ -286,7 +286,7 @@ const MAX_UNPLACED_IDS = 12;
  * A partial tree says "293 of 375 nodes were left unexpanded", which is a
  * count, not a list — so an agent cannot tell "this id does not exist" from
  * "the walk did not reach it", and the whole promise of the tool is that
- * absence means something. Measured: a tree rooted at `GuestsList.tsx` reported
+ * absence means something. Measured: a tree rooted at `MembersList.tsx` reported
  * ids from lines 29–50 of a component file and silently omitted two from lines
  * 18 and 23 of that same file, which `map_coverage` located exactly.
  *

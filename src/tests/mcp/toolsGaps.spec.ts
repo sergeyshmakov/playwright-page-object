@@ -47,14 +47,7 @@ describe("tree gaps over the transport", () => {
 
 		const several = coverageShrinkHint(["unknownTestIds", "deadSelectors"], 50);
 		expect(several).toContain("buckets");
-		expect(several, "still ignored while buckets is set").not.toContain(
-			"includeUnused:",
-		);
-
-		// Without `buckets` the flag is live, so recommending it is correct.
-		const wide = coverageShrinkHint(undefined, 200);
-		expect(wide).toContain("includeUnused:false");
-		expect(wide).toContain("buckets");
+		expect(several).not.toContain("includeUnused:");
 	});
 
 	it("returns only the requested coverage buckets, with totals intact", async () => {

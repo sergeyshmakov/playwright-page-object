@@ -5,6 +5,7 @@ import {
 	type CoveragePaging,
 	coverageResult,
 	coverageShrinkHint,
+	defaultBucketsHint,
 	degradeHint,
 	pagingHint,
 	selectedBuckets,
@@ -50,17 +51,24 @@ const paging = (overrides: Partial<CoveragePaging> = {}): CoveragePaging => ({
 });
 
 describe("selectedBuckets", () => {
-	it("returns everything but uncoveredTestIds by default", () => {
-		const { buckets, ignored } = selectedBuckets(undefined, false, false);
-		expect(buckets.has("matched")).toBe(true);
-		expect(buckets.has("uncoveredTestIds")).toBe(false);
+	it("returns no list for the whole project", () => {
+		const { buckets, ignored } = selectedBuckets(undefined, false, undefined);
+		expect([...buckets]).toEqual([]);
 		expect(ignored).toBeUndefined();
 	});
 
-	it("includes uncoveredTestIds when asked", () => {
-		expect(
-			selectedBuckets(undefined, true, true).buckets.has("uncoveredTestIds"),
-		).toBe(true);
+	it("returns the dead selectors of one class or file", () => {
+		expect([...selectedBuckets(undefined, true, undefined).buckets]).toEqual([
+			"deadSelectors",
+		]);
+	});
+
+	it("adds uncoveredTestIds when asked, whatever the scope", () => {
+		for (const scoped of [true, false]) {
+			const { buckets } = selectedBuckets(undefined, scoped, true);
+			expect(buckets.has("uncoveredTestIds")).toBe(true);
+			expect(buckets.has("deadSelectors")).toBe(scoped);
+		}
 	});
 
 	it("lets an explicit list win, and says the other argument was ignored", () => {
@@ -73,11 +81,13 @@ describe("selectedBuckets", () => {
 	});
 
 	it("does not report an ignored argument the caller never wrote", () => {
-		expect(selectedBuckets(["matched"], false, false).ignored).toBeUndefined();
+		expect(
+			selectedBuckets(["matched"], false, undefined).ignored,
+		).toBeUndefined();
 	});
 
 	it("honours an empty list as a real request for just the summary", () => {
-		expect([...selectedBuckets([], false, false).buckets]).toEqual([]);
+		expect([...selectedBuckets([], true, undefined).buckets]).toEqual([]);
 	});
 });
 
@@ -237,7 +247,29 @@ describe("what to advise when even summary and scope overflow", () => {
 		expect(coverageShrinkHint(["matched", "deadSelectors"], 50)).toContain(
 			"fewer `buckets`",
 		);
-		expect(coverageShrinkHint(undefined, 50)).toContain("`buckets: []`");
+		expect(coverageShrinkHint(["matched"], 50)).toContain("`buckets: []`");
+	});
+});
+
+describe("defaultBucketsHint", () => {
+	it("keeps the scope when it suggests another call", () => {
+		// The handle carries the scope; a new map_coverage call does not, and
+		// without class or file it would answer about the whole project.
+		const hint = defaultBucketsHint(true, "cov_abc");
+		expect(hint).toContain('"coverageId":"cov_abc"');
+		expect(hint).toContain("the same class or file");
+	});
+
+	it("says how to get the project-wide list it left out", () => {
+		expect(defaultBucketsHint(true, "cov_abc")).toContain(
+			"includeUnused: true",
+		);
+	});
+
+	it("does not speak of a scope the call did not have", () => {
+		const hint = defaultBucketsHint(false, "cov_abc");
+		expect(hint).not.toContain("class or file");
+		expect(hint).toContain("deadSelectors");
 	});
 });
 
@@ -254,8 +286,8 @@ describe("the handle clause and the branch that cannot use it", () => {
 		expect(coverageShrinkHint(["matched"], 50, "cov_abc")).toContain(
 			"query_coverage",
 		);
-		expect(coverageShrinkHint(undefined, 50, "cov_abc")).toContain(
-			"query_coverage",
-		);
+		expect(
+			coverageShrinkHint(["matched", "deadSelectors"], 50, "cov_abc"),
+		).toContain("query_coverage");
 	});
 });

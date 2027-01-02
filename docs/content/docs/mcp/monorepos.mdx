@@ -155,7 +155,7 @@ That order matters most in exactly the setup this page recommends. Re-root at th
 After a config change, one call answers it:
 
 1. `list_page_objects` - the classes you expect appear, and their paths are the ones you intended.
-2. `map_coverage` with `buckets: []` - read `scope` and `meta.warnings`. No `ui-scope-incomplete` naming your own packages means both sides are in scope.
+2. `map_coverage` without arguments - read `scope` and `meta.warnings`. No `ui-scope-incomplete` naming your own packages means both sides are in scope.
 
 If `list_page_objects` is empty, the page objects are outside the scan or the files do not import from `playwright-page-object`. See [Troubleshooting](/mcp/troubleshooting/#why-did-list_page_objects-return-no-page-objects) and [Limitations](/mcp/limitations/) for what the tools can see at all.
 

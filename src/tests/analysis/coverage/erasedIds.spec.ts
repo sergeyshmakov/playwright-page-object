@@ -126,18 +126,18 @@ describe("ids the analysis must not erase", () => {
 			makeWorkspace({
 				...BOOTSTRAP,
 				"src/App.tsx": [
-					'import WithIcon from "./WithIcon";',
+					'import IconLabel from "./IconLabel";',
 					"export default function App({ n, m }: { n: number; m: number }) {",
 					"  return (",
 					"    <main>",
 					`      <span data-testid={\`Info${hole("n")}\`} />`,
-					`      <WithIcon data-testid={\`Info${hole("m")}\`} />`,
+					`      <IconLabel data-testid={\`Info${hole("m")}\`} />`,
 					"    </main>",
 					"  );",
 					"}",
 				].join("\n"),
-				"src/WithIcon.tsx": [
-					"export default function WithIcon({ label }: { label?: string }) {",
+				"src/IconLabel.tsx": [
+					"export default function IconLabel({ label }: { label?: string }) {",
 					"  return <b>{label}</b>;",
 					"}",
 				].join("\n"),

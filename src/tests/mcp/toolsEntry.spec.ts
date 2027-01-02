@@ -105,13 +105,13 @@ describe("entry resolution over the transport", () => {
 		await withProject(
 			"ppo-component-typo-",
 			{
-				"src/components/GuestItem/GuestItemInfo.tsx": [
-					"export function GuestItemInfo() {",
-					'\treturn <div data-testid="GuestItemBox" />;',
+				"src/components/MemberCard/MemberCardInfo.tsx": [
+					"export function MemberCardInfo() {",
+					'\treturn <div data-testid="MemberCardBox" />;',
 					"}",
 					"",
-					"export function GuestItemActions() {",
-					'\treturn <div data-testid="GuestItemActions" />;',
+					"export function MemberCardActions() {",
+					'\treturn <div data-testid="MemberCardActions" />;',
 					"}",
 					"",
 				].join("\n"),
@@ -124,18 +124,18 @@ describe("entry resolution over the transport", () => {
 			},
 			async (client) => {
 				const typo = await callTool(client, "get_testid_tree", {
-					component: "GuestItemInf",
+					component: "MemberCardInf",
 				});
 				expect(typo.isError).toBe(true);
 				expect(typo.envelope.error?.code).toBe("component_not_found");
-				expect(typo.envelope.error?.suggestions).toContain("GuestItemInfo");
+				expect(typo.envelope.error?.suggestions).toContain("MemberCardInfo");
 
 				// The suggestion has to work.
 				const good = await callTool(client, "get_testid_tree", {
-					component: "GuestItemInfo",
+					component: "MemberCardInfo",
 				});
 				expect(good.isError).toBe(false);
-				expect(JSON.stringify(good.envelope.data)).toContain("GuestItemBox");
+				expect(JSON.stringify(good.envelope.data)).toContain("MemberCardBox");
 			},
 		);
 	}, 30_000);
@@ -352,14 +352,17 @@ describe("entry resolution over the transport", () => {
 			});
 			const data = scoped.envelope.data as {
 				uncoveredTestIds?: unknown[];
+				deadSelectors: unknown[];
 				summary: { uncoveredTestIds: number };
 			};
 
 			expect(data.uncoveredTestIds).toBeUndefined();
+			// The question a scoped call is made to ask is answered.
+			expect(data.deadSelectors).toHaveLength(1);
 			// Left out of the payload, never out of the accounting.
 			expect(data.summary.uncoveredTestIds).toBe(2);
 			expect(String(scoped.envelope.meta?.hint ?? "")).toContain(
-				'buckets:["uncoveredTestIds"]',
+				"uncoveredTestIds is project-wide",
 			);
 
 			// Asking still works, both ways.
@@ -382,9 +385,10 @@ describe("entry resolution over the transport", () => {
 			).toHaveLength(2);
 		});
 
-		// An unscoped call is unchanged: there the list is the answer.
 		await withProject("ppo-unscoped-unused-", files, async (client) => {
-			const { envelope } = await callTool(client, "map_coverage", {});
+			const { envelope } = await callTool(client, "map_coverage", {
+				includeUnused: true,
+			});
 			expect(
 				(envelope.data as { uncoveredTestIds: unknown[] }).uncoveredTestIds,
 			).toHaveLength(2);

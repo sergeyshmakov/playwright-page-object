@@ -16,10 +16,14 @@ import {
 	subtreeStats,
 	traversalGap,
 } from "../present/gaps";
-import { lookupHint, missingComponent } from "../present/hints";
+import {
+	lookupHint,
+	lowerDepthAdvice,
+	missingComponent,
+} from "../present/hints";
 import { isScannedFile } from "../present/paths";
 import { ok } from "../respond";
-import type { getTestIdTreeInput } from "../schemas";
+import { type getTestIdTreeInput, treeDepth } from "../schemas";
 import { resolveEntryFile } from "../target";
 import {
 	configFileOf,
@@ -42,7 +46,7 @@ export function handleGetTestIdTree(
 	// faked as `depth: 1`. That collapse reported every component boundary as
 	// `depth-limit-reached` and set `truncated`, telling callers a budget had run
 	// out when they had simply asked for one level.
-	const depth = args.depth;
+	const depth = treeDepth(args.depth);
 	const followComponents = args.followComponents;
 	const assumeForwarded =
 		args.assumeForwarded ?? options.assumeForwarded ?? false;
@@ -252,7 +256,7 @@ export function handleGetTestIdTree(
 	};
 
 	const shrink = {
-		shrinkHint: `Re-call with format:"outline", a lower depth (this call used ${depth}), or scope the walk with \`file\` or \`component\`.`,
+		shrinkHint: `Re-call with format:"outline",${lowerDepthAdvice(depth)} or scope the walk with \`file\` or \`component\`.`,
 		onDelivered: warnings.delivered,
 	};
 
